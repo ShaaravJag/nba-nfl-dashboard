@@ -181,6 +181,7 @@ Each is a test in `scripts/test-home.mjs` unless marked otherwise.
 - [ ] By hand: with one sport stuck, the other loads and keeps refreshing at its own pace.
 - [ ] By hand: with 1 second per request, Home shows the last scores within 0.5 seconds and new ones
       within 1.5.
+- [ ] Yesterday's games never pass for today's after 6am Eastern, even if nothing new can be loaded.
 - [ ] By hand: left open past 6am Eastern, Home moves to the new day.
 - [ ] By hand: Back from a box score returns to the same place on Home, and pinning works there.
 - [ ] By hand: pressing, an update arriving, then releasing still opens the game.

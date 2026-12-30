@@ -1,6 +1,6 @@
 // Home: your open bets, and today's games from both sports on one screen. Which
-// games are today's, and the HTML. Pure functions of the data they are handed, like scores.js --
-// app.js owns fetching, timing and state.
+// games are today's, and the HTML. Pure functions of the data they are handed,
+// like scores.js -- app.js owns fetching, timing and state.
 
 import { sportsDay } from './saved.js';
 import { isOld, thing } from './fresh.js';
@@ -20,14 +20,23 @@ export function isToday(g, today) {
 /** Today's games on a sport's board: { data, at, saved, error }, with data null until it loads. */
 export const todaysGames = ({ data }) => (data ? data.games.filter((g) => isToday(g, data.today)) : []);
 
-const hasNothingNew = (board) => !!board.error && (!board.data || board.saved);
+/**
+ * A board from before 6am is yesterday's, so it's treated as if nothing had
+ * loaded. One that has only just missed it stays until its replacement arrives.
+ */
+function ifToday(board, now) {
+  const over = isOld({ at: board.at }, now) && sportsDay(new Date(board.at)) !== sportsDay(new Date(now));
+  return over ? { ...board, data: null } : board;
+}
+const bothToday = (boards, now) => Object.fromEntries(SPORTS.map((s) => [s, ifToday(boards[s], now)]));
 
 /**
  * How long to wait before asking for a sport again, in ms. With nothing newer
  * than its saved copy it retries fast; `fails` counts those tries so far.
  */
-export function nextTry(board) {
-  if (hasNothingNew(board)) return Math.min(30000, 2000 * 2 ** (board.fails || 0));
+export function nextTry(board, now = Date.now()) {
+  const hasNew = ifToday(board, now).data && !board.saved;
+  if (board.error && !hasNew) return Math.min(30000, 2000 * 2 ** (board.fails || 0));
   return todaysGames(board).some((g) => g.state === 'in') ? 10000 : 60000;
 }
 
@@ -37,15 +46,16 @@ const openBets = (bets) => bets.filter((b) => !b.result);
  * What's on Home that can go out of date, as fresh.js wants it. Each sport
  * arrives by itself, and a bet is as old as the oldest of its unfinished games.
  */
-export function onHome(boards, { bets, games, gameAt }) {
+export function onHome(boards, { bets, games, gameAt }, now = Date.now()) {
+  const today = bothToday(boards, now);
   const chips = openBets(bets).map((bet, i) => {
     const loaded = [...new Set(bet.legs.map((leg) => leg.eventId))].filter((id) => games[id]);
     const going = loaded.filter((id) => games[id].state !== 'post');
     return loaded.length && thing(`.home-bets > :nth-child(${i + 1})`,
       Math.min(...(going.length ? going : loaded).map((id) => gameAt[id])), loaded.map((id) => games[id]));
   });
-  const tiles = SPORTS.filter((s) => todaysGames(boards[s]).length)
-    .map((s) => thing(`.gtile[data-open-game^="${s}:"]`, boards[s].at, todaysGames(boards[s])));
+  const tiles = SPORTS.filter((s) => todaysGames(today[s]).length)
+    .map((s) => thing(`.gtile[data-open-game^="${s}:"]`, today[s].at, todaysGames(today[s])));
   return [...chips.filter(Boolean), ...tiles];
 }
 
@@ -74,7 +84,8 @@ export const betsHtml = (bets, games, flashOf) => openBets(bets).map((bet) => {
 const note = (text) => `<div class="home-note">${text}</div>`;
 
 /** Every game today, and a line for each sport that's missing. boards is { nba, nfl }. */
-export function gamesHtml(boards, { legCounts, pins, now = Date.now() }) {
+export function gamesHtml(all, { legCounts, pins, now = Date.now() }) {
+  const boards = bothToday(all, now);
   const games = SPORTS.flatMap((s) => todaysGames(boards[s]));
   const loading = SPORTS.filter((s) => !boards[s].data && !boards[s].error);
   // With no games to show an age on, an old "no games today" can't be told from a current one.

@@ -116,12 +116,29 @@ const local = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString
   check('Old scores stay on screen when a refresh fails', says(draw(board('nba', NBA, { at: NOW - 60 * MIN, error: 'down' }), board('nfl', WEEK))), ['sun', 'b1', 'sunNight']);
 }
 
+// ---------------------------------------------------------- left open overnight
+{
+  const six = Date.parse('2027-01-04T11:00Z');   // 6:00am Eastern on Monday
+  const over = WEEK.map((g) => ({ ...g, state: 'post' }));
+  const boards = (at, extra) => [board('nba', [game('b1', 'nba', 'post', '2027-01-03T18:00Z')], { at, ...extra }), board('nfl', over, { at, ...extra })];
+  const at = (now, seen, extra) => says(draw(...boards(seen, extra), { now }));
+  const sunday = ['b1', 'sun', 'sunNight'];
+  check("Sunday's finished games still show at 5:59am, however long ago they arrived", at(six - 1, six - 300 * MIN), sunday);
+  check("... but at 6am they're yesterday's, so Home says it's loading", at(six, six - 300 * MIN), ['loading']);
+  check('... or that it failed', at(six, six - 300 * MIN, { error: 'down' }), ["Couldn't load scores", 'Check your connection. Retrying automatically.', '[retry]']);
+  check('With the app open and refreshing, they stay until the new day arrives', at(six + MIN / 2, six - MIN / 2), sunday);
+  const [nba, nfl] = boards(six - 300 * MIN, { error: 'down', fails: 0 });
+  const none = { bets: [], games: {}, gameAt: {} };
+  check("Yesterday's games have no say in the header's age", [onHome({ nba, nfl }, none, six - 1).length, onHome({ nba, nfl }, none, six).length], [2, 0]);
+  check('... and a failed request is tried again as if nothing had loaded', [nextTry(nba, six - 1), nextTry(nba, six)], [60000, 2000]);
+}
+
 // ---------------------------------------------------------- how often each sport is asked for
 {
   const live = board('nfl', WEEK.map((g) => ({ ...g, state: g.id === 'sun' ? 'in' : 'pre' })));
-  check('Every 10 seconds with one of its games live, otherwise every minute', [nextTry(live), nextTry(board('nfl', WEEK))], [10000, 60000]);
-  check("A live game from another day doesn't count", nextTry(board('nfl', [game('x', 'nfl', 'in', '2027-01-02T18:00Z')])), 60000);
-  const failing = (b) => [0, 1, 2, 3, 4, 9].map((fails) => nextTry({ ...b, error: 'down', fails }) / 1000);
+  check('Every 10 seconds with one of its games live, otherwise every minute', [nextTry(live, NOW), nextTry(board('nfl', WEEK), NOW)], [10000, 60000]);
+  check("A live game from another day doesn't count", nextTry(board('nfl', [game('x', 'nfl', 'in', '2027-01-02T18:00Z')]), NOW), 60000);
+  const failing = (b) => [0, 1, 2, 3, 4, 9].map((fails) => nextTry({ ...b, error: 'down', fails }, NOW) / 1000);
   check('With nothing loaded it tries again after 2, 4, 8 and 16 seconds, then every 30', failing(EMPTY), [2, 4, 8, 16, 30, 30]);
   check('... and the same with only a saved copy', failing({ ...live, saved: true }), [2, 4, 8, 16, 30, 30]);
   check('... but at the usual pace if it has loaded since opening', failing(live), [10, 10, 10, 10, 10, 10]);
@@ -131,9 +148,9 @@ const local = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString
 {
   const nbaLive = [game('b1', 'nba', 'in', '2027-01-03T18:00Z')];
   const nflLive = [game('f1', 'nfl', 'in', '2027-01-03T18:00Z')];
-  const label = (nba, nfl) => labelFor(onHome({ nba, nfl }, { bets: [], games: {}, gameAt: {} }), NOW).text;
+  const label = (nba, nfl) => labelFor(onHome({ nba, nfl }, { bets: [], games: {}, gameAt: {} }, NOW), NOW).text;
   const none = { bets: [], games: {}, gameAt: {} };
-  const old = (nba, nfl) => onHome({ nba, nfl }, none).filter((t) => isOld(t, NOW)).map((t) => t.where);
+  const old = (nba, nfl) => onHome({ nba, nfl }, none, NOW).filter((t) => isOld(t, NOW)).map((t) => t.where);
   const aged = (sport, games, min) => board(sport, games, { at: NOW - min * MIN });
   check('Both current: Live', label(board('nba', nbaLive), board('nfl', nflLive)), 'Live');
   check('One old: its age', label(board('nba', nbaLive), aged('nfl', nflLive, 4)), '4 min old');
@@ -143,7 +160,7 @@ const local = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString
   check("Nor does its live game from another day", label(board('nba', NBA), board('nfl', [game('x', 'nfl', 'in', '2027-01-02T18:00Z')])), 'Up to date');
   check('Nothing loaded: no label', label(EMPTY, EMPTY), '');
 
-  const both = onHome({ nba: board('nba', nbaLive), nfl: aged('nfl', nflLive, 4) }, none);
+  const both = onHome({ nba: board('nba', nbaLive), nfl: aged('nfl', nflLive, 4) }, none, NOW);
   const message = (result) => refreshMessage({ bets: true, sync: true, ...result }, both, NOW);
   check('The refresh button says which sport failed, when the other worked', message({ screen: 'NFL games' }), "Refreshed, but NFL games didn't update.");
   check('... and when both failed, how old the scores are', message({ screen: false }), "Couldn't refresh. Scores are 4 min old.");
@@ -249,13 +266,13 @@ function follow(bets, answers, seen = {}) {
 
   const boards = { nba: board('nba', [game('b1', 'nba', 'in', '2027-01-03T18:00Z')]), nfl: board('nfl', []) };
   const at = (min1, min2) => ({ bets: [three, over_, single], games, gameAt: { g1: NOW - min1 * MIN, g2: NOW - min2 * MIN } });
-  const old = (s) => onHome(boards, s).filter((t) => isOld(t, NOW)).map((t) => t.where);
-  check('The strip counts towards the age in the header', [labelFor(onHome(boards, at(0, 0)), NOW).text, labelFor(onHome(boards, at(0, 5)), NOW).text], ['Live', '5 min old']);
+  const old = (s) => onHome(boards, s, NOW).filter((t) => isOld(t, NOW)).map((t) => t.where);
+  check('The strip counts towards the age in the header', [labelFor(onHome(boards, at(0, 0), NOW), NOW).text, labelFor(onHome(boards, at(0, 5), NOW), NOW).text], ['Live', '5 min old']);
   check('... and only a bet with a game that is out of date goes grey', old(at(0, 5)), ['.home-bets > :nth-child(1)']);
   check('... each card by itself', old(at(5, 0)), ['.home-bets > :nth-child(1)', '.home-bets > :nth-child(2)']);
   const done = { ...at(60, 0), games: { ...games, g1: played(12, 5, 'post').g1 } };
   check('A game that is over never makes its bet old', old(done), []);
-  check('A bet whose games have not loaded has no age', onHome(boards, { bets: [single], games: {}, gameAt: {} }).length, 1);
+  check('A bet whose games have not loaded has no age', onHome(boards, { bets: [single], games: {}, gameAt: {} }, NOW).length, 1);
 }
 
 // ---------------------------------------------------------- clicks survive an update
