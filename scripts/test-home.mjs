@@ -147,5 +147,15 @@ const local = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString
     ["Refreshed, but your bets didn't update.", "Refreshed, but your bets didn't sync."]);
 }
 
+// ---------------------------------------------------------- opening on Home, and going back to it
+{
+  const page = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  check('Home is the first tab, and the one lit up while the app loads', [...page.matchAll(/class="tab( active)?[^"]*" data-tab="(\w+)"/g)].map((m) => m[2] + (m[1] ? ' (lit)' : '')),
+    ['home (lit)', 'live', 'games', 'add', 'history']);
+  const box = game('9', 'nba', 'pre', '2027-01-04T00:00Z', { injuries: [] });
+  const back = (from) => boxScoreHtml(box, { side: 'away', tracked: new Map(), from }).match(/data-back>.*?<\/svg>(\w+)</)?.[1];
+  check('Back on a box score names where it was opened', ['home', 'live', 'games', null].map(back), ['Home', 'Bets', 'Games', 'Games']);
+}
+
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
 process.exit(failures === 0 ? 0 : 1);

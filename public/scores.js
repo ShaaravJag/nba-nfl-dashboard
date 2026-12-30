@@ -339,7 +339,7 @@ export function otherGamesHtml(games, currentId, ctx = {}) {
 }
 
 export function boxScoreHtml(b, { side, tracked, error, from, wide = false, feedPanel = '', strip = '', gameStrip = '' }) {
-  const back = `${gameStrip}<button class="back-btn" data-back>${icon('left')}${from === 'live' ? 'Bets' : 'Games'}</button>`;
+  const back = `${gameStrip}<button class="back-btn" data-back>${icon('left')}${{ home: 'Home', live: 'Bets' }[from] || 'Games'}</button>`;
   if (!b) {
     if (error) return `${back}<div class="empty"><div class="title">${esc(error)}</div><div class="note">Retrying automatically.</div><button class="btn ghost sm" data-retry style="margin-top:14px">Try again</button></div>`;
     const line = (w) => `<span class="skel" style="width:${w}%"></span>`;

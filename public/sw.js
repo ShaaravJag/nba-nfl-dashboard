@@ -4,10 +4,10 @@
 // The browser compares this file with the site's by itself each time the app is
 // opened. `npm run stamp` changes the two values below whenever an app file
 // changes, so a different sw.js means there's a new version to download.
-const VERSION = 'bt-8fc5012cd488';
+const VERSION = 'bt-238f2101785c';
 const FILES = {
-  '/': '23eb46708a2693e0cc2a2e047f7928967c8511412936631ccd7a000129433060',
-  '/app.js': '1a2376bc28cdbf6f1f6235ff57cbdec628b69e8cc3d1589c6a91b440103a6fd1',
+  '/': '673ca24ec864fe561d725cb0624a451f10b76b5aa4eeba68253691d398cc2b0d',
+  '/app.js': '1165d6478afb928a89c89da80abc7374124a1ed914557e923078ca504fce60b2',
   '/config.js': 'dc0c076f917ca0109824c9ba9356f318e0e701571343b39bbbbb11352ac5c650',
   '/fantasy.js': '9afb363985599a938214fef8f0b1a71e01481f4de1e3a2ce0e31d5a093a09891',
   '/feed.js': '8226815e1d69963e934dbbcbad937018b04c35089f8d9adfc8f087885f5f67d7',
@@ -18,7 +18,7 @@ const FILES = {
   '/markets.js': '451f77dca3c54b3b28c42d8d1dab073d0e3ec568650959a09911fffdf520c1bb',
   '/merge.js': 'fee9a39f6eb7707a0d27802d5911b81ff5477663d72203b6b75c878995c9edb0',
   '/saved.js': 'ef4c7732bd06046e77f44c823cd69467609fae0e92a5159cbe836331d51b7b0e',
-  '/scores.js': '9bf57e6e37a7685a284f95b0d704d349f757f34ed937eed16fcf724f7ff9c5a2',
+  '/scores.js': '85c7b7edb34ad960e48a4f12920501251a37ed4723b92ffb5c19d2b3e0f94007',
   '/styles.css': '96713da8b2556679c256bd534fb7cfe4e544b24eea8573c309e8c99952d1428c',
   '/sync.js': 'b78dec012de8942e299c5fa7d38dc1bbb4e17b1171731699224ceb4e70a3ff81',
   '/ui.js': '16cd34c5d62a6a178707cd675485a6d24e40f7072e2a2c9980113ee42848a26f',

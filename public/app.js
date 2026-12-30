@@ -44,13 +44,13 @@ const state = {
   gameFailed: new Set(),   // event ids the last update couldn't load
   slate: null,        // today's games and players, for the Add tab
   slateStatus: '',    // 'loading' or 'failed' while the list isn't the latest
-  tab: 'live',
+  tab: 'home',
   legStatus: {},      // legId -> last seen status, drives the flash + beep
   draft: newDraft(prefs.book),
   picker: newPicker(),
   scores: newScores(prefs.scoresSport),
   home: { nba: newBoard('nba'), nfl: newBoard('nfl') },   // both sports' current boards, for Home
-  box: null,          // { sport, id, data, side, from, pushed, scrollTop, error }: the last box score opened
+  box: null,          // { sport, id, data, side, from, fromTop, pushed, scrollTop, error }: the last box score opened
   gamesView: 'list',  // what the Games tab shows when you come back to it: 'list', 'game' or 'fantasy'
   // Fantasy matchups. prev holds each player's last points, so a rise flashes.
   fx: { data: null, at: 0, status: null, message: '', week: null, bench: false, prev: new Map() },
@@ -1263,7 +1263,8 @@ document.addEventListener('scroll', (ev) => {
 function go(tab) {
   // Leaving a box score: remember where you were on it, and note that the
   // replaceState below overwrites its history entry.
-  if (state.tab === 'game' && state.box) {
+  const wasBox = state.tab === 'game';
+  if (wasBox && state.box) {
     state.box.scrollTop = $('#view').scrollTop;
     state.box.pushed = false;
   }
@@ -1272,6 +1273,7 @@ function go(tab) {
   if (tab === 'fantasy') enterFantasy();
   history.replaceState(null, '', `#${tab}`);
   render();
+  restoreHome(wasBox);
   enter($('#view'));
   startView();
 }
@@ -1308,8 +1310,9 @@ function openGame(sport, id, from) {
   // there, not to the previous game.
   const inPlace = state.tab === 'game' && state.box;
   if (inPlace) from = state.box.from;
+  const fromTop = inPlace ? state.box.fromTop : $('#view').scrollTop;
   state.box = {
-    sport, id, from, pushed: inPlace ? state.box.pushed : true, scrollTop: 0, error: null,
+    sport, id, from, fromTop, pushed: inPlace ? state.box.pushed : true, scrollTop: 0, error: null,
     data: same ? state.box.data : null, at: same ? state.box.at : 0, side: same ? state.box.side : firstSide(),
     limit: same ? state.box.limit : FEED_STEP,
   };
@@ -1340,7 +1343,12 @@ function resumeBox() {
 function closeBox() {
   state.gamesView = 'list';
   if (state.box?.pushed) return history.back();
-  go(state.box?.from === 'live' ? 'live' : 'games');
+  go(['home', 'live'].includes(state.box?.from) ? state.box.from : 'games');
+}
+
+// Home as you left it, once a box score opened from there closes.
+function restoreHome(wasBox) {
+  if (wasBox && state.tab === 'home' && state.box?.from === 'home') $('#view').scrollTop = state.box.fromTop;
 }
 
 // Reads the hash: #games, #history, #game/nba/401909870 ...
@@ -1354,7 +1362,7 @@ function route() {
     state.gamesView = 'game';
   } else {
     const tab = location.hash.slice(1);
-    state.tab = TABS.includes(tab) ? tab : 'live';
+    state.tab = TABS.includes(tab) ? tab : 'home';
     // The browser's back button away from a box score closes it, like Back.
     if (wasBox || state.tab === 'games') state.gamesView = 'list';
     if (state.tab === 'fantasy') enterFantasy();
@@ -1363,6 +1371,7 @@ function route() {
   // entry is unknown, so Back switches views rather than popping history.
   if (state.box) state.box.pushed = false;
   render();
+  restoreHome(wasBox);
   enter($('#view'));
   startView();
 }

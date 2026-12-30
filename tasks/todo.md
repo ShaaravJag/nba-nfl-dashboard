@@ -59,12 +59,12 @@ isn't listed each time.
     `scripts/test-home.mjs`
   - Size: M
 
-- [ ] **Task 4: The app opens on Home**
+- [x] **Task 4: The app opens on Home**
   - Acceptance:
-    - [ ] It opens on Home, and links to other tabs and to box scores still work
-    - [ ] Back from a box score returns to where it was opened, and to the same place on Home. The
+    - [x] It opens on Home, and links to other tabs and to box scores still work
+    - [x] Back from a box score returns to where it was opened, and to the same place on Home. The
           button says "Home"
-    - [ ] A new version taking over in the background keeps you on the same tab
+    - [x] A new version taking over in the background keeps you on the same tab
   - Verify: by hand, with Back in the app and in the browser
   - Depends on: 3
   - Files: `public/app.js`, `public/scores.js`, `public/index.html`, `scripts/test-home.mjs`
@@ -72,11 +72,11 @@ isn't listed each time.
 
 ### Checkpoint A: Home works, even with one sport missing
 
-- [ ] Every suite passes
-- [ ] By hand: with one sport stuck, the other loads and keeps refreshing at its own pace
-- [ ] By hand: with 1 second per request, Home shows the last scores within 0.5 seconds and new ones
+- [x] Every suite passes
+- [x] By hand: with one sport stuck, the other loads and keeps refreshing at its own pace
+- [x] By hand: with 1 second per request, Home shows the last scores within 0.5 seconds and new ones
       within 1.5
-- [ ] By hand: Live, Games, Fantasy, box scores, Add bet, History and Settings work as before
+- [x] By hand: Live, Games, Fantasy, box scores, Add bet, History and Settings work as before
 
 ## Phase 2: Bets and layout
 
