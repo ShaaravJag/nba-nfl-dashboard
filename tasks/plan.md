@@ -1,6 +1,6 @@
 # Implementation Plan: Safe Sync
 
-Status: approved 2026-12-29
+Status: built 2026-12-29
 Source spec: [spec/SPEC-safe-sync.md](../spec/SPEC-safe-sync.md)
 Tasks: [todo.md](todo.md)
 
@@ -64,6 +64,10 @@ forever. The merge itself reports whether the server or this device needs updati
 Edits, the 10-second timer, reconnecting and reopening the app all call the same function. A
 call made during a sync runs once more afterward. Sync requests give up after 10 seconds, so a
 stuck one can't block the rest.
+
+Two details matter while a request is out. What a save sends is noted before it goes, because
+the app can add a bet to the same list meanwhile. And if another tab synced during a read, the
+reply may be out of date, so it's thrown away and read again.
 
 ## Order
 

@@ -1,6 +1,6 @@
 # Spec: Safe Sync — V1
 
-Status: approved 2026-12-29
+Status: implemented 2026-12-29, not yet deployed
 Module: `safe-sync` in [capability-map.md](capability-map.md)
 
 ## Objective
@@ -114,25 +114,25 @@ push(bets, pins = {}) {
 
 Each is a test in `scripts/test-sync.mjs` unless marked otherwise.
 
-- [ ] Both devices add a bet before syncing: both bets are on both devices and the server.
-- [ ] Both devices save at the same moment: neither bet is lost.
-- [ ] A bet added offline uploads within 10 seconds of reconnecting with the app open, or the
+- [x] Both devices add a bet before syncing: both bets are on both devices and the server.
+- [x] Both devices save at the same moment: neither bet is lost.
+- [x] A bet added offline uploads within 10 seconds of reconnecting with the app open, or the
       next time it's opened, with no further edit.
-- [ ] The same holds if another device saved in the meantime.
-- [ ] A deleted bet disappears from both devices and doesn't return after 10 more syncs,
+- [x] The same holds if another device saved in the meantime.
+- [x] A deleted bet disappears from both devices and doesn't return after 10 more syncs,
       including when the other device was offline or had changed it.
-- [ ] Two hand edits to one bet: the later one is on both devices.
-- [ ] Automatic settlement on one device doesn't replace a payout or hit/miss mark entered on
+- [x] Two hand edits to one bet: the later one is on both devices.
+- [x] Automatic settlement on one device doesn't replace a payout or hit/miss mark entered on
       the other.
-- [ ] Pairing two devices that each have bets keeps all of them.
-- [ ] With one clock an hour off, adds and deletes still reach both devices.
-- [ ] Pins added on either device are kept, and unpinning reaches both.
-- [ ] With nothing changed, 10 syncs write nothing to the server.
-- [ ] A new device with no bets or pins doesn't create a server row.
-- [ ] Bets and pins saved by today's version load unchanged.
-- [ ] By hand: text typed on the Add tab survives a sync arriving.
-- [ ] By hand: Settings shows waiting changes while offline, then Connected.
-- [ ] Every existing suite still passes.
+- [x] Pairing two devices that each have bets keeps all of them.
+- [x] With one clock an hour off, adds and deletes still reach both devices.
+- [x] Pins added on either device are kept, and unpinning reaches both.
+- [x] With nothing changed, 10 syncs write nothing to the server.
+- [x] A new device with no bets or pins doesn't create a server row.
+- [x] Bets and pins saved by today's version load unchanged.
+- [x] By hand: text typed on the Add tab survives a sync arriving.
+- [x] By hand: Settings shows waiting changes while offline, then Connected.
+- [x] Every existing suite still passes.
 
 ### Known limits
 
@@ -140,6 +140,8 @@ Each is a test in `scripts/test-sync.mjs` unless marked otherwise.
   left open can still overwrite the list.
 - On a device's first sync after updating, a bet you had deleted elsewhere may come back once.
 - If two devices edit the same bet and a clock is wrong, the earlier edit may win.
+- A deleted bet can come back once if the connection drops, or a second tab in the same
+  browser syncs, just as it was first uploading. Deleting it again works.
 
 ## Out of Scope (Deferred)
 

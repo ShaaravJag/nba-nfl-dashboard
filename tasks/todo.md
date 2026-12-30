@@ -109,10 +109,10 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `public/app.js`, `public/sync.js`
   - Size: S
 
-- [ ] **Task 8: Docs and final checks**
+- [x] **Task 8: Docs and final checks**
   - Acceptance:
-    - [ ] The README's Sync section describes the new behavior and its known limits
-    - [ ] Every success criterion in the spec is checked off, and its status is `implemented`
+    - [x] The README's Sync section describes the new behavior and its known limits
+    - [x] Every success criterion in the spec is checked off, and its status is `implemented`
   - Verify: every suite passes; repeat the two-profile check from Checkpoint A
   - Depends on: 7
   - Files: `README.md`, `spec/SPEC-safe-sync.md`, `tasks/todo.md`
@@ -120,6 +120,6 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ### Checkpoint C: ready to ship
 
-- [ ] Review the full diff
+- [x] Review the full diff
 - [ ] Ask before pushing to `main`, which deploys
 - [ ] After deploying, reopen the app on every device

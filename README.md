@@ -58,6 +58,7 @@ refreshes every 5s.
 | `public/markets.js` | Market catalog and settlement. The file that decides what can be tracked. |
 | `public/app.js` | State, polling loop, rendering. |
 | `public/sync.js` | Cross-device sync over Supabase REST. No client library. |
+| `public/merge.js` | Combines two devices' bets and pins. Pure functions. |
 | `public/import-prompt.js` | The screenshot→JSON prompt, with its market enum generated from the catalog. |
 | `public/scores.js` | HTML for the Games tab and the box score. Pure functions of the data. |
 | `public/feed.js` | HTML for the live feed, and the bet-leg markers. |
@@ -74,10 +75,11 @@ refreshes every 5s.
 
 ```
 npm run dev     # http://localhost:4321
-npm test        # settlement, alerts and box scores against real finished games
+npm test        # sync, settlement, alerts and box scores
 ```
 
-`npm test` replays a completed NBA game through the settlement logic and checks the
+The sync suite simulates several devices and never touches the network. The rest use
+real finished games: `npm test` replays a completed NBA game through the settlement logic and checks the
 box-score tables against known final numbers, so the maths can be checked without
 waiting for tip-off. The feed suite replays whole games play by play and requires
 the result to equal ESPN's final box score for every player and stat.
@@ -157,3 +159,18 @@ against ESPN's box scores.
 the shared secret; row-level security only exposes a row whose id you already have.
 localStorage remains the source of truth on each device, so the app works offline
 and keeps working if the Supabase project pauses.
+
+No device overwrites another. Each sync reads the server's copy, combines it with
+this device's, and saves only if nobody else saved in between. A small record of what
+the server last had tells a bet added here from one deleted there. The later hand
+edit to a bet wins, and settling never replaces a hit/miss mark or payout you entered.
+When it's unclear whether to keep a bet, it's kept.
+
+Changes made offline upload as soon as the device is back online or the app is next
+opened. Settings shows how many are waiting. Pairing combines both devices' bets, and
+Clear all clears every paired device.
+
+- All of this holds once every paired device has loaded this version. An older one left
+  open can still overwrite the list.
+- A deleted bet can come back once if the connection drops, or a second tab syncs, just
+  as it was first uploading. Delete it again and it stays gone.
