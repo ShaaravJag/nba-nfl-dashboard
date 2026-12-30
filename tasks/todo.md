@@ -93,19 +93,19 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ### Checkpoint B: every screen is honest
 
-- [ ] Every suite passes
-- [ ] By hand: with the API failing, Games, a box score and Live each go amber and grey, keep their
+- [x] Every suite passes
+- [x] By hand: with the API failing, Games, a box score and Live each go amber and grey, keep their
       scores, then recover without a tap
 
 ## Phase 3: Adding bets
 
-- [ ] **Task 7: Add tab recovers**
+- [x] **Task 7: Add tab recovers**
   - Acceptance:
-    - [ ] Opened with no connection, it says the list couldn't load and offers "Try again", then
+    - [x] Opened with no connection, it says the list couldn't load and offers "Try again", then
           works after reconnecting, without a restart
-    - [ ] Opening it reloads a list that failed, is partial or is over 10 minutes old. Nothing you've
+    - [x] Opening it reloads a list that failed, is partial or is over 10 minutes old. Nothing you've
           typed or pasted is lost, including while the app is still starting
-    - [ ] Import saves nothing and keeps your text when a leg can't be matched because the list is
+    - [x] Import saves nothing and keeps your text when a leg can't be matched because the list is
           missing and won't load. A real "no game today" still imports
   - Verify: by hand with the API failing, then working
   - Depends on: 3, 6

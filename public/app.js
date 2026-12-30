@@ -34,7 +34,8 @@ const state = {
   games: {},
   gameAt: {},         // event id -> when that game last arrived
   gameFailed: new Set(),   // event ids the last update couldn't load
-  slate: null,
+  slate: null,        // today's games and players, for the Add tab
+  slateStatus: '',    // 'loading' or 'failed' while the list isn't the latest
   tab: 'live',
   legStatus: {},      // legId -> last seen status, drives the flash + beep
   draft: newDraft(prefs.book),
@@ -95,20 +96,37 @@ const sync = createSync({
 // if a newer request took its place.
 const get = createRequests();
 
-async function loadSlate(force = false) {
-  if (state.slate && !force && Date.now() - state.slate.fetchedAt < 10 * 60 * 1000) return true;
+const slateAge = () => Math.abs(Date.now() - state.slate.fetchedAt);   // the server's clock
+const slateCurrent = () => !!state.slate && !state.slateStatus && !state.slate.missing.length && slateAge() < 10 * 60 * 1000;
+
+let slateLoad = null;   // the newest load, for an import that has to wait for it
+function loadSlate(force = false) {
+  if (!force && slateCurrent()) return Promise.resolve(true);
+  slateLoad = fetchSlate();
+  return slateLoad;
+}
+
+async function fetchSlate() {
+  let worked = false;
+  state.slateStatus = 'loading';
+  renderPickerResults();
   try {
     const data = await get('slate', '/api/slate');
     if (!data) return null;
-    state.slate = data;
-    if (state.tab === 'add') renderPickerResults();
-    return !data.missing.length;
+    Object.assign(state, { slate: data, slateStatus: '' });
+    worked = !data.missing.length;
   } catch (err) {
     console.warn('slate failed', err);
-    state.slate = state.slate || { games: [], players: [], fetchedAt: 0 };
-    return false;
+    state.slateStatus = 'failed';
+    // An older list could be yesterday's, and tie a new bet to a finished game.
+    if (state.slate && slateAge() > 3600 * 1000) state.slate = null;
   }
+  renderPickerResults();
+  return worked;
 }
+
+/** Sports whose games or players might not all be on the list. */
+const slateMissing = () => (!state.slate || state.slateStatus ? ['nba', 'nfl'] : state.slate.missing);
 
 /** Event ids still worth polling: anything on an unsettled bet. */
 function activeEventIds() {
@@ -283,6 +301,7 @@ function viewDelay() {
 async function refreshView() {
   if (state.tab === 'games') return loadScores();
   if (state.tab === 'fantasy') return loadFantasy();
+  if (state.tab === 'add') return loadSlate();
   if (state.tab !== 'game') return true;
   const [box, strip] = await Promise.all([loadBoxScore(), loadStrip()]);
   return box && strip;
@@ -834,6 +853,17 @@ function searchSlate(query) {
   return { players, games };
 }
 
+/** What to know about the list before trusting it, or '' if it's complete. */
+function slateNote() {
+  const { slate, slateStatus } = state;
+  if (slateStatus === 'loading') return slate && !slate.missing.length ? '' : '<div class="slate-note"><span>Loading today’s games and players…</span></div>';
+  const text = !slate ? "Couldn't load today's games and players."
+    : slateStatus === 'failed' ? "Couldn't update this list, so it may be out of date."
+      : slate.missing.length ? `Some ${slate.missing.map((s) => s.toUpperCase()).join(' and ')} games or players didn't load.` : '';
+  return text && `<div class="slate-note"><span>${text}</span><button class="btn ghost sm" data-retry>Try again</button></div>`;
+}
+
+// Only the results, so nothing typed or pasted elsewhere on the tab is touched.
 function renderPickerResults() {
   const box = $('#picker-results');
   if (!box) return;
@@ -849,7 +879,8 @@ function renderPickerResults() {
       <div><div class="nm">${esc(g.name)}</div><div class="mt">Game lines &middot; ${g.sport.toUpperCase()} &middot; ${esc(g.statusDetail)}</div></div>
       <span class="go">&rsaquo;</span></div>`);
   }
-  box.innerHTML = rows.join('') || '<div class="result"><div class="mt">No match on today’s slate.</div></div>';
+  const note = slateNote();
+  box.innerHTML = note + rows.join('') || '<div class="result"><div class="mt">No match on today’s slate.</div></div>';
 }
 
 function pickerDetailHtml() {
@@ -867,7 +898,7 @@ function pickerDetailHtml() {
 
   const market = p.market ? MARKETS[p.market] : null;
   const needsTeam = market && (market.margin || p.market?.endsWith('team_total'));
-  const g = isPlayer ? null : state.slate.games.find((x) => x.id === p.pick.eventId);
+  const g = isPlayer ? null : state.slate?.games.find((x) => x.id === p.pick.eventId);
   const teamChips = needsTeam && g
     ? `<div class="chip-group-label">Team</div><div class="chips">
         ${[g.away, g.home].map((t) => `<button class="chip ${p.teamAbbr === t.abbr ? 'sel' : ''}" data-team="${esc(t.abbr)}">${esc(t.abbr)}</button>`).join('')}
@@ -1254,6 +1285,7 @@ document.addEventListener('click', async (ev) => {
   if (t.dataset.retry !== undefined) {
     // Back to the loading placeholders while it tries again.
     viewFails = 0;
+    if (state.tab === 'add') { startView(); return; }
     if (state.tab === 'games') state.scores.error = null;
     if (state.tab === 'game' && state.box) state.box.error = null;
     if (state.tab === 'fantasy' && !state.fx.data) Object.assign(state.fx, { status: 'loading', message: '' });
@@ -1444,18 +1476,39 @@ function saveBet() {
   toast('Bet added');
 }
 
-function doImport() {
+let importing = false;
+async function doImport() {
+  if (importing) return;
   const raw = $('#in-import').value.trim();
   const msg = $('#import-msg');
   if (!raw) { msg.innerHTML = '<div class="err">Paste the JSON first.</div>'; return; }
-  const { bets, warnings, error } = validateImport(raw);
-  if (error) { msg.innerHTML = `<div class="err">${esc(error)}</div>`; return; }
+  let result = validateImport(raw);
+  if (!result.error && !slateCurrent()) {
+    importing = true;
+    msg.innerHTML = '<div class="note">Loading today’s games and players…</div>';
+    loadSlate();
+    while (await slateLoad === null);   // replaced by a newer load: wait for that one
+    importing = false;
+    result = validateImport(raw);
+  }
+  // The message goes with the tab, so a toast covers having left it meanwhile.
+  const say = (kind, text, more = '') => {
+    msg.innerHTML = `<div class="${kind}">${esc(text)}</div>${more}`;
+    if (!msg.isConnected) toast(text);
+  };
+  const { bets, warnings, error } = result;
+  if (error) return say('err', error);
+  // Without its game a leg never updates, so don't guess that there isn't one.
+  const missing = slateMissing();
+  if (bets.some((b) => b.legs.some((l) => !l.eventId && missing.includes(l.sport)))) {
+    return say('err', "Couldn't load all of today's games and players, so nothing was imported. Try again in a moment.");
+  }
   state.bets.unshift(...bets);
   persist();
   const warn = warnings?.length ? `<div class="err">${esc(warnings.join('\n'))}</div>` : '';
-  msg.innerHTML = `<div class="ok">Imported ${bets.length} bet${bets.length > 1 ? 's' : ''}.</div>${warn}`;
+  say('ok', `Imported ${bets.length} bet${bets.length > 1 ? 's' : ''}.`, warn);
   poll();
-  setTimeout(() => go('live'), warnings?.length ? 2500 : 600);
+  if (msg.isConnected) setTimeout(() => { if (state.tab === 'add') go('live'); }, warnings?.length ? 2500 : 600);
 }
 
 document.addEventListener('input', (ev) => {
@@ -1484,10 +1537,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------------------------------------------------------------- boot
 
-(async function boot() {
-  route();
-  sync.start();
-  await loadSlate();
-  await betLoop.start();
-  if (state.tab === 'add') renderAdd();
-})();
+route();
+sync.start();
+betLoop.start();
+if (state.tab !== 'add') loadSlate();   // on Add, route() has already asked for it
