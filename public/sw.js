@@ -4,9 +4,9 @@
 // The browser compares this file with the site's by itself each time the app is
 // opened. `npm run stamp` changes the two values below whenever an app file
 // changes, so a different sw.js means there's a new version to download.
-const VERSION = 'bt-a65c88de9563';
+const VERSION = 'bt-1649b8ddbf50';
 const FILES = {
-  '/': '0b32f1c3844c38e26694ac6609a663ef1dd33b6c0453e9a2bcd6a418abdeb9f3',
+  '/': 'aa79797bca350013ab18f349a4da01ce7a03cd26c251e4a361129e721364d6fd',
   '/app.js': '373bc5a661032ceed1a25516da84aecbbe95638ef22481f85a250248fbe02130',
   '/config.js': 'dc0c076f917ca0109824c9ba9356f318e0e701571343b39bbbbb11352ac5c650',
   '/fantasy.js': '9afb363985599a938214fef8f0b1a71e01481f4de1e3a2ce0e31d5a093a09891',

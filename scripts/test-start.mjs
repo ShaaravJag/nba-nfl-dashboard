@@ -176,6 +176,10 @@ for (const [what, trouble] of [['fails', 'fail'], ['is missing', 404], ['is stil
   check('Every script in public/ is on the list', scripts.filter((f) => !SOURCE.includes(`'/${f}': '`)), []);
   check('So are the page, its styles and the manifest', ['/', '/styles.css', '/manifest.json'].filter((p) => !SOURCE.includes(`'${p}': '`)), []);
 
+  const page = String(files['/']);
+  const upFront = [...page.matchAll(/<link rel="modulepreload" href="\/([^"]+)"/g)].map((m) => m[1]);
+  check('The page lists every script up front, so a first visit fetches them together', upFront.sort(), scripts.sort());
+
   const name = (map) => stamp(SOURCE, map).match(/VERSION = '(.+)'/)[1];
   check('Changing any one file makes a new version', Object.keys(files).filter((p) => name({ ...files, [p]: `${files[p]} ` }) === name(files)), []);
   check('Stamping twice changes nothing', stamp(stamp(SOURCE, files), files) === stamp(SOURCE, files), true);

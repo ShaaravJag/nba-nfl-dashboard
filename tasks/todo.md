@@ -37,10 +37,10 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `public/index.html`, `public/app.js`, `public/sw.js`, `scripts/test-start.mjs`
   - Size: M
 
-- [ ] **Task 3: A faster first visit**
+- [x] **Task 3: A faster first visit**
   - Acceptance:
-    - [ ] `index.html` lists every script the app loads, and a test fails if one is missing
-    - [ ] By hand: with 0.3 seconds per request, the first screen shows within 0.9 seconds
+    - [x] `index.html` lists every script the app loads, and a test fails if one is missing
+    - [x] By hand: with 0.3 seconds per request, the first screen shows within 0.9 seconds
   - Verify: `node scripts/test-start.mjs`; by hand with a delay, over HTTP/2 as Vercel uses
   - Depends on: 2
   - Files: `public/index.html`, `public/sw.js` (stamp), `scripts/test-start.mjs`
