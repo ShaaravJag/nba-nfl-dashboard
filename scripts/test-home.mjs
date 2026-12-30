@@ -1,10 +1,12 @@
 // Proves Home shows the right games in the right order, says so when something is
 // missing, and announces each change to a bet once. Nothing here uses the network.
+import { mock } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { scoreboardHtml, boxScoreHtml, otherGamesHtml } from '../public/scores.js';
 import { betsHtml, gamesHtml, isToday, nextTry, onHome, todaysGames } from '../public/home.js';
 import { isOld, labelFor, refreshMessage } from '../public/fresh.js';
 import { sportsDay } from '../public/saved.js';
+import { createHold } from '../public/ui.js';
 import { betNews, betStatus, evaluateLeg, newsText } from '../public/markets.js';
 
 let failures = 0;
@@ -254,6 +256,44 @@ function follow(bets, answers, seen = {}) {
   const done = { ...at(60, 0), games: { ...games, g1: played(12, 5, 'post').g1 } };
   check('A game that is over never makes its bet old', old(done), []);
   check('A bet whose games have not loaded has no age', onHome(boards, { bets: [single], games: {}, gameAt: {} }).length, 1);
+}
+
+// ---------------------------------------------------------- clicks survive an update
+{
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const page = new EventTarget();
+  const seen = [];
+  const draw = createHold(page);
+  const does = (type) => page.dispatchEvent(new Event(type));
+  const since = () => seen.splice(0);
+
+  draw(() => seen.push('a'));
+  check('With nothing pressed, an update shows at once', since(), ['a']);
+  does('pointerdown');
+  draw(() => seen.push('b'));
+  draw(() => seen.push('c'));
+  check('While you press, it waits', since(), []);
+  does('pointerup');
+  draw(() => seen.push('click'));   // what the click itself draws
+  mock.timers.tick(0);
+  check('... until the click is done, and then only the latest shows', since(), ['click', 'c']);
+  mock.timers.tick(5000);
+  check('... once', since(), []);
+  does('pointerdown');
+  draw(() => seen.push('d'));
+  mock.timers.tick(999);
+  const before = since();
+  mock.timers.tick(1);
+  check('Holding down delays an update by a second at most', [before, since()], [[], ['d']]);
+  draw(() => seen.push('e'));
+  check('... and the ones after it are not held', since(), ['e']);
+  does('pointerup');
+  does('pointerdown');
+  does('pointercancel');
+  mock.timers.tick(0);
+  draw(() => seen.push('f'));
+  check('Starting to scroll is not a press', since(), ['f']);
+  mock.timers.reset();
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);

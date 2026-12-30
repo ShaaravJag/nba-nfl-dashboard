@@ -4,10 +4,10 @@
 // The browser compares this file with the site's by itself each time the app is
 // opened. `npm run stamp` changes the two values below whenever an app file
 // changes, so a different sw.js means there's a new version to download.
-const VERSION = 'bt-d21087eab696';
+const VERSION = 'bt-b81cb9cc56c4';
 const FILES = {
   '/': '673ca24ec864fe561d725cb0624a451f10b76b5aa4eeba68253691d398cc2b0d',
-  '/app.js': '09c42800c6d94890e9d839db8e31c41ee759d9dbda9bc1755af12c43d1ca75a2',
+  '/app.js': '570c8ebbe1f345128aebca7f8ff4bc091159ed461f47eef1275032d66b944b9c',
   '/config.js': 'dc0c076f917ca0109824c9ba9356f318e0e701571343b39bbbbb11352ac5c650',
   '/fantasy.js': '9afb363985599a938214fef8f0b1a71e01481f4de1e3a2ce0e31d5a093a09891',
   '/feed.js': '8226815e1d69963e934dbbcbad937018b04c35089f8d9adfc8f087885f5f67d7',
@@ -21,7 +21,7 @@ const FILES = {
   '/scores.js': '880efff99a817378e02de515ed326ab75e59ebdc118eb9057759460d22d68af9',
   '/styles.css': 'dd23abf5212aa0f8b3ced7ad170c0db546132f28d332d53c293d70a96ac71b75',
   '/sync.js': 'b78dec012de8942e299c5fa7d38dc1bbb4e17b1171731699224ceb4e70a3ff81',
-  '/ui.js': '16cd34c5d62a6a178707cd675485a6d24e40f7072e2a2c9980113ee42848a26f',
+  '/ui.js': 'd9f7a551d395985b46424b097d004f88a6916fb2cb80991be9b24bb7e673c87e',
 };
 
 const LIMIT_MS = 30000;   // for each file, so one that never arrives can't hold up the next try

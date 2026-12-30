@@ -105,11 +105,11 @@ isn't listed each time.
   - Files: `public/home.js`, `public/app.js`, `public/styles.css`, `scripts/test-home.mjs`
   - Size: M
 
-- [ ] **Task 7: Clicks survive an update**
+- [x] **Task 7: Clicks survive an update**
   - Acceptance:
-    - [ ] Pressing, an update arriving, then releasing opens the game, with mouse and finger, on
+    - [x] Pressing, an update arriving, then releasing opens the game, with mouse and finger, on
           Home, Games, Live and the strip above a box score
-    - [ ] Holding down delays an update by a second at most
+    - [x] Holding down delays an update by a second at most
   - Verify: by hand in Chrome, 6 tries of each
   - Depends on: 4
   - Files: `public/ui.js`, `public/app.js`

@@ -44,6 +44,36 @@ export function animate(root, snap) {
   }
 }
 
+/**
+ * Redrawing between a press and its release replaces what was pressed, and the
+ * browser then drops the click. So while something on `page` is pressed, a
+ * redraw waits for the release, for a second at most. Returns draw(fn).
+ */
+export function createHold(page) {
+  let pressed = false;
+  let waiting = null;
+  let timer = null;
+  function finish() {
+    pressed = false;
+    const fn = waiting;
+    waiting = null;
+    fn?.();
+  }
+  page.addEventListener('pointerdown', () => {
+    pressed = true;
+    clearTimeout(timer);
+    timer = setTimeout(finish, 1000);
+  }, true);
+  for (const type of ['pointerup', 'pointercancel']) {
+    page.addEventListener(type, () => {
+      pressed = false;
+      clearTimeout(timer);
+      timer = setTimeout(finish, 0);   // the click comes first
+    }, true);
+  }
+  return (fn) => { if (pressed) waiting = fn; else fn(); };
+}
+
 /** A tab you just switched to rises in. Refreshes of the same tab don't. */
 export function enter(view) {
   if (reduced()) return;

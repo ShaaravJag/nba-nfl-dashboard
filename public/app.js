@@ -9,7 +9,7 @@ import { IMPORT_PROMPT } from './import-prompt.js';
 import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './scores.js';
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
-import { icon, snapshot, animate, enter } from './ui.js';
+import { icon, snapshot, animate, enter, createHold } from './ui.js';
 import { SPORTS, betsHtml, gamesHtml, nextTry, onHome } from './home.js';
 import { createRequests, createLoop, labelFor, isOld, refreshMessage, thing } from './fresh.js';
 import { createSaved, isCurrent, makingRoom } from './saved.js';
@@ -206,12 +206,15 @@ function keepGames() {
   lastScores.keepGames(pick(state.games), pick(state.gameAt));
 }
 
+const whenReleased = createHold(document);
+
 /**
- * Saved scores can be from an older version of the app. If they're what stops a
- * screen being drawn, forget them all and draw it without.
+ * How a screen with scores is drawn: never while something on it is being pressed.
+ * Saved scores can be from an older version of the app. If they're what stops it
+ * being drawn, forget them all and draw it without.
  */
 function safely(draw) {
-  return (...args) => {
+  const attempt = (...args) => {
     try { draw(...args); } catch (err) {
       const ids = Object.keys(state.games).filter(lastScores.isOnlySaved);
       const boards = SPORTS.filter((s) => state.home[s].saved);
@@ -223,6 +226,11 @@ function safely(draw) {
       if (state.scores.saved) state.scores = newScores(state.scores.sport);
       draw(...args);
     }
+  };
+  return (...args) => {
+    const { tab } = state;
+    // The click may have moved you to another screen by then.
+    whenReleased(() => { if (state.tab === tab) attempt(...args); });
   };
 }
 
