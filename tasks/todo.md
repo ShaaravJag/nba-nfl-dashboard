@@ -121,5 +121,5 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 ### Checkpoint C: ready to ship
 
 - [x] Review the full diff
-- [ ] Ask before pushing to `main`, which deploys
+- [x] Ask before pushing to `main`, which deploys
 - [ ] After deploying, reopen the app on every device

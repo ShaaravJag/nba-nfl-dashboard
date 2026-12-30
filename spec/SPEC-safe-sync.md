@@ -1,6 +1,6 @@
 # Spec: Safe Sync — V1
 
-Status: implemented 2026-12-29, not yet deployed
+Status: implemented 2026-12-29
 Module: `safe-sync` in [capability-map.md](capability-map.md)
 
 ## Objective
