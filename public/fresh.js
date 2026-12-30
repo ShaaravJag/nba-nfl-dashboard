@@ -88,3 +88,18 @@ export function labelFor(things, now = Date.now()) {
   if (old.length) return { is: 'old', text: `${ageText(Math.max(...old))} old` };
   return things.some((t) => t.live && !t.final) ? { is: 'live', text: 'Live' } : { is: 'current', text: 'Up to date' };
 }
+
+/**
+ * What the refresh button says once it's done. screen, bets and sync are true
+ * if they worked, false if not, and null if a newer request took over. screen
+ * is left out when there was nothing on screen to load.
+ */
+export function refreshMessage({ screen, bets, sync }, things, now = Date.now()) {
+  if (screen === null) return '';
+  const failed = bets === false ? 'update' : sync === false ? 'sync' : '';
+  if (screen === false || (screen === undefined && failed)) {
+    const ages = things.filter((t) => !t.final).map((t) => ageOf(t, now));
+    return `Couldn't refresh.${ages.length ? ` Scores are ${ageText(Math.max(...ages))} old.` : ''}`;
+  }
+  return failed ? `Refreshed, but your bets didn't ${failed}.` : 'Refreshed';
+}

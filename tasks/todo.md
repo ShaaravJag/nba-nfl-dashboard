@@ -80,12 +80,12 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `public/app.js`, `public/scores.js`, `public/feed.js`, `public/styles.css`
   - Size: S
 
-- [ ] **Task 6: Refresh button**
+- [x] **Task 6: Refresh button**
   - Acceptance:
-    - [ ] It refreshes what's on screen, plus your bets and sync. On Add, that's the player list
-    - [ ] It says "Refreshed" only if everything worked, and otherwise "Couldn't refresh." with the
+    - [x] It refreshes what's on screen, plus your bets and sync. On Add, that's the player list
+    - [x] It says "Refreshed" only if everything worked, and otherwise "Couldn't refresh." with the
           age of any scores on screen
-    - [ ] If only sync failed, it says "Refreshed, but your bets didn't sync."
+    - [x] If only sync failed, it says "Refreshed, but your bets didn't sync."
   - Verify: `node scripts/test-refresh.mjs` for the wording; by hand on each tab, working and failing
   - Depends on: 4
   - Files: `public/app.js`, `public/fresh.js`, `scripts/test-refresh.mjs`

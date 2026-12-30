@@ -9,7 +9,7 @@ import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
-import { createRequests, createLoop, labelFor, isOld } from './fresh.js';
+import { createRequests, createLoop, labelFor, isOld, refreshMessage } from './fresh.js';
 
 const PREFS_KEY = 'bt.prefs.v1';
 const FX_KEY = 'bt.fantasyKey';   // unlocks /api/fantasy; per device, never synced
@@ -101,7 +101,8 @@ async function loadSlate(force = false) {
     const data = await get('slate', '/api/slate');
     if (!data) return null;
     state.slate = data;
-    return true;
+    if (state.tab === 'add') renderPickerResults();
+    return !data.missing.length;
   } catch (err) {
     console.warn('slate failed', err);
     state.slate = state.slate || { games: [], players: [], fetchedAt: 0 };
@@ -138,7 +139,7 @@ async function poll() {
     state.gameFailed = new Set(data.errors.map((e) => e.id));
     settleFinished();
     if (state.tab === 'live') renderLive();
-    return true;
+    return !data.errors.length;
   } catch (err) {
     console.warn('poll failed', err);
     state.gameFailed = new Set([...bySport.nba, ...bySport.nfl]);
@@ -304,6 +305,31 @@ async function loadStrip() {
 // Entering a view fetches straight away, then settles into its own cadence.
 const viewLoop = createLoop(refreshView, viewDelay);
 const startView = () => viewLoop.start();
+
+// The refresh button: what's on screen, plus your bets and sync.
+let refreshes = 0;
+async function refreshAll() {
+  const mine = ++refreshes;
+  const { tab } = state;
+  const spin = (on) => $('#btn-refresh').classList.toggle('spin', on);
+  spin(true);
+  stripAt = 0;   // however recent the strip above a box score is
+  try {
+    const [bets, view, synced] = await Promise.all([
+      betLoop.start(),
+      tab === 'add' ? loadSlate(true) : startView(),
+      sync.now().then(() => !sync.info().status.startsWith('offline')),
+    ]);
+    // Tapped again, or moved to another tab: this result is no longer the news.
+    if (mine !== refreshes || tab !== state.tab) return;
+    const screen = tab === 'live' ? (openLegCounts().size ? bets : undefined)
+      : ['games', 'game', 'fantasy', 'add'].includes(tab) ? view : undefined;
+    const message = refreshMessage({ screen, bets, sync: synced }, onScreen());
+    if (message) toast(message);
+  } finally {
+    if (mine === refreshes) spin(false);
+  }
+}
 
 function openLegCounts() {
   const counts = new Map();
@@ -1189,11 +1215,7 @@ document.addEventListener('click', async (ev) => {
   if (t.dataset.tab) return tapTab(t.dataset.tab);
   if (t.dataset.goto) return go(t.dataset.goto);
   if (t.id === 'btn-settings') return go('settings');
-  if (t.id === 'btn-refresh') {
-    t.classList.add('spin');
-    try { await Promise.all([betLoop.start(), startView()]); } finally { t.classList.remove('spin'); }
-    toast('Refreshed'); return;
-  }
+  if (t.id === 'btn-refresh') return refreshAll();
 
   // The pin sits inside a game tile, so it is checked before the tile opens.
   const pin = ev.target.closest('[data-pin]');

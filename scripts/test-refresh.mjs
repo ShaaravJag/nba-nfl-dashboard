@@ -1,7 +1,7 @@
 // Proves requests can't freeze the app and old scores are never passed off as
 // current. The clock and every answer are simulated; nothing here uses the network.
 import { mock } from 'node:test';
-import { createRequests, createLoop, labelFor, isOld, ageText } from '../public/fresh.js';
+import { createRequests, createLoop, labelFor, isOld, ageText, refreshMessage } from '../public/fresh.js';
 import liveApi from '../api/live.js';
 import scoresApi from '../api/scores.js';
 import boxApi from '../api/box.js';
@@ -202,6 +202,29 @@ console.log('\nThe label: is what\'s on screen current?');
   await pass(40);
   check('a clock that\'s hours wrong doesn\'t change the age', labelFor([wrongClock]).text, '40 sec old');
   check('a clock moved back doesn\'t make scores old', [isOld({ at: Date.now() + 3600e3, live: true }), ageText(-5000)], [false, '0 sec']);
+}
+
+console.log('\nThe refresh button tells the truth');
+{
+  const now = Date.now();
+  const scores = [{ at: now - 4 * 60e3, live: true }];
+  const strip = { at: now - 9 * 60e3, live: true, aside: true };
+  const final = [{ at: now - 86400e3, final: true }];
+  // screen: did what's on screen load? Left out when there was nothing to load.
+  const cases = [
+    ['everything worked', { screen: true, bets: true, sync: true }, scores, 'Refreshed'],
+    ['the scores on screen failed', { screen: false, bets: true, sync: true }, scores, "Couldn't refresh. Scores are 4 min old."],
+    ['everything failed', { screen: false, bets: false, sync: false }, scores, "Couldn't refresh. Scores are 4 min old."],
+    ['only the strip of other games failed', { screen: false, bets: true, sync: true }, [{ at: now, live: true }, strip], "Couldn't refresh. Scores are 9 min old."],
+    ['a finished game failed', { screen: false, bets: true, sync: true }, final, "Couldn't refresh."],
+    ['nothing had loaded yet', { screen: false, bets: true, sync: true }, [], "Couldn't refresh."],
+    ['only sync failed', { screen: true, bets: true, sync: false }, scores, "Refreshed, but your bets didn't sync."],
+    ['only the bets failed, from another tab', { screen: true, bets: false, sync: true }, scores, "Refreshed, but your bets didn't update."],
+    ['sync failed on a screen with nothing else to refresh', { bets: true, sync: false }, [], "Couldn't refresh."],
+    ['nothing to refresh but sync, and it worked', { bets: true, sync: true }, [], 'Refreshed'],
+    ['a newer refresh took over', { screen: null, bets: null, sync: true }, scores, ''],
+  ];
+  for (const [what, results, things, want] of cases) check(`${what}: ${want || 'says nothing'}`, refreshMessage(results, things), want);
 }
 
 // The real API, with ESPN swapped for one that can fail or never answer. Each
