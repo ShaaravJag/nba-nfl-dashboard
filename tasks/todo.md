@@ -48,18 +48,18 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ### Checkpoint A: opens instantly, and can't get stuck
 
-- [ ] Every suite passes
-- [ ] By hand: with 1 second per request, and with no answers at all, the first screen shows within
+- [x] Every suite passes
+- [x] By hand: with 1 second per request, and with no answers at all, the first screen shows within
       0.5 seconds
-- [ ] By hand: moving from today's live version works, and so does going back to it
-- [ ] By hand: a version that crashes is replaced by its fix without the app's help
+- [x] By hand: moving from today's live version works, and so does going back to it
+- [x] By hand: a version that crashes is replaced by its fix without the app's help
 
 ## Phase 2: The last scores, straight away
 
-- [ ] **Task 4: Bets stop waiting for the player list**
+- [x] **Task 4: Bets stop waiting for the player list**
   - Acceptance:
-    - [ ] With the player list stuck, bets update as soon as their own scores arrive
-    - [ ] Add and import still wait for the list when they need it
+    - [x] With the player list stuck, bets update as soon as their own scores arrive
+    - [x] Add and import still wait for the list when they need it
   - Verify: by hand, with the player list never answering
   - Depends on: 1
   - Files: `public/app.js`, `public/sw.js` (stamp)

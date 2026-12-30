@@ -1586,5 +1586,5 @@ route();
 sync.start();
 // Not at once: a browser asked to switch while it's busy loading can take half a minute.
 setTimeout(() => switchVersion().catch(() => {}), 1000);
-await (slateLoad || loadSlate());   // on Add, route() has already asked for it
 betLoop.start();
+if (!slateLoad) loadSlate();   // on Add, route() has already asked for it
