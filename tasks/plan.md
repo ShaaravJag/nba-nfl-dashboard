@@ -45,13 +45,16 @@ A new version is downloaded and then waits. It takes over at one of these moment
 - **You leave the app.** It switches in the background, so it's already there when you come back.
 - **You come back to the app**, if it couldn't finish while you were away. Phones pause apps soon
   after you leave them.
-- **You open the app**, or every window was closed.
+- **You open the app**, or every window was closed. An opened app asks after a second, because
+  Chrome can take 30 seconds to switch if asked while it's still loading.
 
 It never switches with a bet half-built, text typed, or an import running. When you come back it
 can take up to a second, so it checks again just before reloading. If you've touched anything by
 then, it waits until you next leave.
 
-A window that's still loading when another one switches reloads itself, so it can't run on a mix.
+No switch happens while a window is loading: the old version holds it off until that window has all
+its files, or for 10 seconds. My first design had such a window reload itself, but in the real app
+one window in 20 still ran on a mix. With this one, none did in 60 switches.
 
 ### 3. `localhost` always uses the files on disk
 

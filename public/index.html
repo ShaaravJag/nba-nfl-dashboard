@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<script>
+  // sw.js doesn't switch versions while a window is loading. In case a browser
+  // does anyway, start over, so this can't run on some files from each.
+  navigator.serviceWorker?.addEventListener('controllerchange', () => { if (!window.appRunning) location.reload(); });
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
 <title>Bet Tracker</title>
 <meta name="description" content="Live parlay tracking across sportsbooks." />

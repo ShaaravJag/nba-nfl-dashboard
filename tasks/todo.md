@@ -25,13 +25,13 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
     `package.json`
   - Size: M
 
-- [ ] **Task 2: Switch versions safely**
+- [x] **Task 2: Switch versions safely**
   - Acceptance:
-    - [ ] A waiting version takes over when you leave, come back or open the app, on the same tab
-    - [ ] It waits if a bet is half-built, text is typed or an import is running, including when
+    - [x] A waiting version takes over when you leave, come back or open the app, on the same tab
+    - [x] It waits if a bet is half-built, text is typed or an import is running, including when
           that starts during the switch
-    - [ ] Every other open window moves to the new version the next time you leave or return to it
-    - [ ] 20 switches while a second window is loading: every window starts, on one version
+    - [x] Every other open window moves to the new version the next time you leave or return to it
+    - [x] 20 switches while a second window is loading: every window starts, on one version
   - Verify: `node scripts/test-start.mjs` for `sw.js`; by hand in Chrome for the rest
   - Depends on: 1
   - Files: `public/index.html`, `public/app.js`, `public/sw.js`, `scripts/test-start.mjs`

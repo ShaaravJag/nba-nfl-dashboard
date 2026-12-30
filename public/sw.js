@@ -4,10 +4,10 @@
 // The browser compares this file with the site's by itself each time the app is
 // opened. `npm run stamp` changes the two values below whenever an app file
 // changes, so a different sw.js means there's a new version to download.
-const VERSION = 'bt-670b66ad133c';
+const VERSION = 'bt-a65c88de9563';
 const FILES = {
-  '/': '7297255a2cc1b6116e51cc4f7b6df0e2693a95f576a8ad43d5b7515ab5a4ce61',
-  '/app.js': '6efeaf09363096137aa6b20dd4f78572a91945a7c6f82cdf84b333a11799099a',
+  '/': '0b32f1c3844c38e26694ac6609a663ef1dd33b6c0453e9a2bcd6a418abdeb9f3',
+  '/app.js': '373bc5a661032ceed1a25516da84aecbbe95638ef22481f85a250248fbe02130',
   '/config.js': 'dc0c076f917ca0109824c9ba9356f318e0e701571343b39bbbbb11352ac5c650',
   '/fantasy.js': '9afb363985599a938214fef8f0b1a71e01481f4de1e3a2ce0e31d5a093a09891',
   '/feed.js': '8226815e1d69963e934dbbcbad937018b04c35089f8d9adfc8f087885f5f67d7',
@@ -41,7 +41,23 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
   await Promise.all(files.map(([path, res]) => copy.put(path, res)));
 })()));
 
-// Runs once no page is using the version before this one.
+// Windows still loading, and how to say each has finished. The browser won't put
+// another version in charge while this one has work to do, so counting a loading
+// window as work is what stops it getting some files from each.
+const loading = new Map();
+const LOADING_MS = 10000;   // for a window that was closed, or never finished
+const untilLoaded = (id) => new Promise((done) => {
+  loading.set(id, done);
+  setTimeout(done, LOADING_MS);
+});
+
+// Both come from app.js. A new version waits until the app says nobody would notice.
+self.addEventListener('message', (e) => {
+  if (e.data === 'switch') self.skipWaiting();
+  if (e.data === 'loaded') { loading.get(e.source.id)?.(); loading.delete(e.source.id); }
+});
+
+// Runs when this version takes over.
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const name of await caches.keys()) if (name !== VERSION) await caches.delete(name);
 })()));
@@ -51,6 +67,7 @@ self.addEventListener('fetch', (e) => {
   if (hostname === 'localhost') return;   // `npm run dev` always shows the files on disk
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== origin || !Object.hasOwn(FILES, url.pathname)) return;
+  if (e.request.mode === 'navigate') e.waitUntil(untilLoaded(e.resultingClientId));
   e.respondWith((async () => {
     const copy = await caches.open(VERSION);
     return (await copy.match(url.pathname)) || fetch(e.request);

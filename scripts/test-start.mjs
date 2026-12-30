@@ -65,7 +65,13 @@ function createDevice(host = 'app.test') {
       self,
       install: () => run('install'),
       activate: () => run('activate'),
-      message: (data) => run('message', { data }),
+      message: (data, from) => run('message', { data, source: { id: from } }),
+      /** Starts opening the page in a new window. The browser won't switch versions until this finishes. */
+      startWindow(id) {
+        let work = Promise.resolve();
+        on.fetch({ request: { url: `https://${host}/`, method: 'GET', mode: 'navigate' }, resultingClientId: id, respondWith() {}, waitUntil: (p) => { work = p; } });
+        return watch(work);
+      },
       /** What the page gets: the file's text, or 'browser' if sw.js leaves the request alone. */
       async open(url, { method = 'GET' } = {}) {
         let answer = null;
@@ -144,9 +150,22 @@ for (const [what, trouble] of [['fails', 'fail'], ['is missing', 404], ['is stil
   await next.install();
   check('A new version that has arrived waits instead of taking over', next.self.skipped, false);
   check('... and the page that is open only gets files from its own version', await everyFile(old), version(1));
+  await next.message('something else');
+  check('... until the app says it is a good moment', [next.self.skipped, (await next.message('switch'), next.self.skipped)], [false, true]);
   await next.activate();
   check('Once in use, every file is from the new version', await everyFile(next), version(2));
   check('... and the old copy is gone', device.saved.size, 1);
+}
+
+{
+  const { old } = await deviceOnV1();
+  const [first, second] = [old.startWindow('a'), old.startWindow('b')];
+  await pass(1);
+  check('Versions cannot switch while a window is loading', [first.is, second.is], ['waiting', 'waiting']);
+  await old.message('loaded', 'a'); await settle();
+  check('... until that window has all its files', [first.is, second.is], ['done', 'waiting']);
+  await pass(10);
+  check('... or 10 seconds pass, if it was closed or never finished', second.is, 'done');
 }
 
 // ------------------------------------------------------------------- the stamp

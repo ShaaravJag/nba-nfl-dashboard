@@ -11,6 +11,10 @@ import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
 import { createRequests, createLoop, labelFor, isOld, refreshMessage } from './fresh.js';
 
+// Every file has loaded, so versions can switch again; see index.html and sw.js.
+window.appRunning = true;
+navigator.serviceWorker?.controller?.postMessage('loaded');
+
 const PREFS_KEY = 'bt.prefs.v1';
 const FX_KEY = 'bt.fantasyKey';   // unlocks /api/fantasy; per device, never synced
 const PIN_DAYS = 3;          // pinned games drop off after this, so finished ones don't pile up
@@ -1532,13 +1536,55 @@ document.addEventListener('keydown', (ev) => {
 window.addEventListener('online', () => { viewFails = 0; sync.now(); betLoop.start(); startView(); });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { viewLoop.stop(); return; }
+  if (document.hidden) { viewLoop.stop(); switchVersion().catch(() => {}); return; }
   checkAge(); sync.now(); betLoop.start(); startView();
+  arrived = { at: Date.now(), touched: false };
+  switchVersion().catch(() => {});
+  installed().then((reg) => reg?.update()).catch(() => {});   // offline: it asks again next time
+});
+
+// ---------------------------------------------------------------- new versions
+
+// sw.js downloads a new version and leaves it waiting. Taking it means a reload,
+// so that only happens while you're away, or in the first moments of arriving.
+const ARRIVING_MS = 3000;
+let arrived = { at: Date.now(), touched: false };   // when you last opened or came back to the app
+let replaced = false;   // a newer version took over from the one this window runs
+const installed = async () => navigator.serviceWorker?.getRegistration();
+
+for (const type of ['pointerdown', 'keydown', 'wheel', 'input']) {
+  document.addEventListener(type, () => { arrived.touched = true; }, { capture: true, passive: true });
+}
+
+/** A reload would lose something: a bet in progress, an import, or anything typed. */
+function unfinished() {
+  const { draft, picker } = state;
+  return importing || draft.legs.length > 0 || !!(draft.stake || draft.odds || draft.payout || picker.query || picker.pick)
+    || [...document.querySelectorAll('#view input:not([type=checkbox]), #view textarea')].some((n) => n.value !== n.defaultValue);
+}
+
+const canReload = () => !unfinished()
+  && (document.hidden || (!arrived.touched && Date.now() - arrived.at < ARRIVING_MS));
+
+async function switchVersion() {
+  if (!canReload()) return;
+  if (replaced) return location.reload();
+  (await installed())?.waiting?.postMessage('switch');
+}
+
+// The new version is in charge, here and in every other window. It can take a
+// second, so check again that nobody has started something meanwhile. A window
+// that can't reload yet has all its files, and tries again when you next leave.
+navigator.serviceWorker?.addEventListener('controllerchange', () => {
+  replaced = true;
+  if (canReload()) location.reload();
 });
 
 // ---------------------------------------------------------------- boot
 
 route();
 sync.start();
+// Not at once: a browser asked to switch while it's busy loading can take half a minute.
+setTimeout(() => switchVersion().catch(() => {}), 1000);
 await (slateLoad || loadSlate());   // on Add, route() has already asked for it
 betLoop.start();
