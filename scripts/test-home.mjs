@@ -5,6 +5,7 @@ import { scoreboardHtml, boxScoreHtml, otherGamesHtml } from '../public/scores.j
 import { gamesHtml, isToday, nextTry, onHome, todaysGames } from '../public/home.js';
 import { isOld, labelFor, refreshMessage } from '../public/fresh.js';
 import { sportsDay } from '../public/saved.js';
+import { betNews, betStatus, evaluateLeg, newsText } from '../public/markets.js';
 
 let failures = 0;
 function check(label, actual, expected) {
@@ -155,6 +156,72 @@ const local = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString
   const box = game('9', 'nba', 'pre', '2027-01-04T00:00Z', { injuries: [] });
   const back = (from) => boxScoreHtml(box, { side: 'away', tracked: new Map(), from }).match(/data-back>.*?<\/svg>(\w+)</)?.[1];
   check('Back on a box score names where it was opened', ['home', 'live', 'games', null].map(back), ['Home', 'Bets', 'Games', 'Games']);
+}
+
+// ---------------------------------------------------------- news about your bets
+// Two NBA games. Lillard plays in the first and James in the second.
+const played = (pts1, pts2, state1 = 'in', state2 = 'in') => ({
+  g1: { ...game('g1', 'nba', state1, '2027-01-03T18:00Z'), period: 3, clock: '5:00', players: { 1: { name: 'Damian Lillard', stats: { pts: pts1, min: 20 } } } },
+  g2: { ...game('g2', 'nba', state2, '2027-01-03T18:00Z'), period: 3, clock: '5:00', players: { 2: { name: 'LeBron James', stats: { pts: pts2, min: 20 } } } },
+});
+const over = (id, n, line, extra = {}) => ({ id, sport: 'nba', market: 'nba.pts', side: 'over', line, eventId: `g${n}`, playerId: String(n), playerName: ['Damian Lillard', 'LeBron James'][n - 1], teamAbbr: 'POR', ...extra });
+const bet = (id, ...legs) => ({ id, legs });
+const PARLAY = bet('p', over('a', 1, 9.5), over('b', 2, 19.5));
+
+/** Looks at the bets once per answer, as the app does, and returns what each look announced. */
+function follow(bets, answers, seen = {}) {
+  bets = structuredClone(bets);
+  return answers.map((games) => {
+    if (typeof games === 'function') { games(bets); return null; }
+    const news = betNews(bets, games, seen);
+    seen = news.seen;
+    // Settled the way app.js does it: every game over, or one leg gone.
+    for (const b of bets.filter((x) => !x.result)) {
+      const results = b.legs.map((leg) => evaluateLeg(leg, games));
+      const status = betStatus(results);
+      if (status === 'lost' || results.every((r) => ['won', 'lost', 'push', 'void'].includes(r.status))) b.result = { status };
+    }
+    const done = news.bets.filter((b) => b.result);
+    return newsText({ bets: done, legs: news.legs.filter((leg) => !done.some((b) => b.legs.includes(leg))) });
+  }).filter((x) => x !== null);
+}
+{
+  check('A leg that hits is announced once, by name', follow([PARLAY], [played(8, 5), played(10, 5), played(12, 5), played(14, 5)]), ['', 'Damian Lillard hit', '', '']);
+  check('... not again when its game ends', follow([PARLAY], [played(8, 5), played(10, 5), played(10, 5, 'post')]), ['', 'Damian Lillard hit', '']);
+  check('... or when a corrected stat takes it back for a moment', follow([PARLAY], [played(8, 5), played(10, 5), played(9, 5), played(10, 5)]), ['', 'Damian Lillard hit', '', '']);
+  check('The last leg hitting and the bet winning at once is one message', follow([PARLAY], [played(12, 5, 'post'), played(12, 25, 'post', 'post')]), ['', '2-leg parlay won']);
+  check('A bet that loses is announced once', follow([PARLAY], [played(8, 5), played(8, 5, 'post'), played(8, 5, 'post', 'post')]), ['', '2-leg parlay lost', '']);
+  const under = bet('u', over('u1', 1, 9.5, { side: 'under' }));
+  check('An under that wins at the final whistle is announced', follow([under], [played(8, 5), played(8, 5, 'post')]), ['', 'Straight bet won']);
+  check('A push and a void are announced too', [
+    follow([bet('x', over('x1', 1, 10))], [played(8, 5), played(10, 5, 'post')])[1],
+    follow([bet('v', over('v1', 1, 9.5))], [played(8, 5), { g1: { ...played(0, 0, 'post').g1, players: { 1: { name: 'Damian Lillard', dnp: true, stats: {} } } } }])[1],
+  ], ['Straight bet pushed', 'Straight bet voided']);
+}
+{
+  check('What had already happened when the app opened is not announced', follow([PARLAY], [played(12, 25), played(13, 26)]), ['', '']);
+  check('... nor a bet that had already ended', follow([PARLAY], [played(8, 5, 'post')]), ['']);
+  check('... but it still tells you when that bet is decided later', follow([PARLAY], [played(12, 5), played(12, 5, 'post', 'post')]), ['', '2-leg parlay lost']);
+  const { g1, g2 } = played(12, 5);
+  check('A game that loads later than the others is new too, so its hit is old news', follow([PARLAY], [{ g2 }, { g1, g2 }]), ['', '']);
+  check('... and so is the bet it ends', follow([PARLAY], [{ g2 }, { g1: played(8, 5, 'post').g1, g2 }]), ['', '']);
+  check('A game missing from one answer is not forgotten', follow([PARLAY], [played(8, 5), { g2 }, { g1, g2 }]), ['', '', 'Damian Lillard hit']);
+  check('A bet settled on another device is not announced here', follow([PARLAY], [played(8, 5), ([b]) => { b.result = { status: 'lost' }; }, played(8, 5, 'post')]), ['', '']);
+  check('A bet added with a leg that already hit is not announced', follow([PARLAY], [played(8, 5), (b) => b.push(bet('n', over('n1', 1, 5.5), over('n2', 2, 30.5))), played(9, 5)]), ['', '']);
+}
+{
+  const typed = bet('m', { id: 'm1', market: 'unsupported', rawLabel: 'First basket: Avdija' }, over('m2', 2, 19.5));
+  const tap = (to) => ([b]) => { b.legs[0].manualStatus = to; };
+  check('A leg you mark as hit yourself counts, each time you tap', follow([typed], [played(8, 5), tap('won'), played(8, 5), tap(null), played(8, 5), tap('won'), played(8, 5)]), ['', 'First basket: Avdija hit', '', 'First basket: Avdija hit']);
+  check('... and marking it as missed loses the bet', follow([typed], [played(8, 5), tap('lost'), played(8, 5)]), ['', '2-leg parlay lost']);
+  const same = bet('q', over('q1', 1, 9.5), over('q2', 2, 30.5));
+  check('Two legs at once are one message, and a player on two bets is named once', [
+    follow([PARLAY, bet('r', over('r1', 1, 5.5), over('r2', 2, 5.5), over('r3', 2, 40.5))], [played(4, 4), played(12, 6)])[1],
+    follow([PARLAY, same], [played(8, 5), played(12, 5)])[1]], ['Damian Lillard and LeBron James hit', 'Damian Lillard hit']);
+  check('Two bets at once are counted, next to a leg that hit', follow([PARLAY, same, bet('z', over('z1', 2, 5.5), over('z2', 2, 40.5))], [played(8, 5), played(8, 6, 'post')])[1], '2 bets lost · LeBron James hit');
+  const ml = bet('t', { id: 't1', sport: 'nba', market: 'nba.moneyline', side: 'over', eventId: 'g1', teamAbbr: 'g1H' }, over('t2', 2, 19.5));
+  const homeWins = played(8, 5, 'post'); homeWins.g1.home.score = 99;
+  check('A leg on a team is named by its team and market', follow([ml], [played(8, 5), homeWins])[1], 'g1H Moneyline hit');
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);

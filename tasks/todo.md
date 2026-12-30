@@ -80,14 +80,14 @@ isn't listed each time.
 
 ## Phase 2: Bets and layout
 
-- [ ] **Task 5: Announce hits, wins and losses once**
+- [x] **Task 5: Announce hits, wins and losses once**
   - Acceptance:
-    - [ ] A leg that hits plays the usual sound once. On Live its card flashes; on screens without
+    - [x] A leg that hits plays the usual sound once. On Live its card flashes; on screens without
           bets a message names it
-    - [ ] A bet that wins or loses plays its sound and shows a message naming it, on any screen. A
+    - [x] A bet that wins or loses plays its sound and shows a message naming it, on any screen. A
           push or void gets a message only
-    - [ ] Nothing is announced twice, or for something that changed while the app was closed
-    - [ ] The sound setting still applies, and the existing bet tests pass unchanged
+    - [x] Nothing is announced twice, or for something that changed while the app was closed
+    - [x] The sound setting still applies, and the existing bet tests pass unchanged
   - Verify: `node scripts/test-home.mjs`; by hand with bets that hit, win and lose
   - Depends on: 4
   - Files: `public/markets.js`, `public/app.js`, `public/styles.css`, `scripts/test-home.mjs`

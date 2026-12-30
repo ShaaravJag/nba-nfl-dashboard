@@ -293,6 +293,58 @@ export function betStatus(results) {
   return kept.some((r) => r.status === 'live' || r.status === 'hit') ? 'live' : 'pending';
 }
 
+// --- news -----------------------------------------------------------------
+
+const OUTCOME = { hit: 'hit', won: 'hit', bust: 'missed', lost: 'missed', push: 'dropped', void: 'dropped' };
+
+/**
+ * What changed on the open bets since the last look, so each change is told
+ * once. `seen` is that look: leg id -> status, for legs whose game had loaded.
+ * A leg already decided when its game first loads is old news. Call it before
+ * settling bets. Returns `seen` for the next look, the `legs` that just hit, and
+ * the `bets` that are news if this look settles them.
+ */
+export function betNews(bets, gamesById, seen) {
+  const now = {};
+  const legs = [];
+  const news = [];
+  for (const bet of bets) {
+    if (bet.result) continue;
+    let old = false;
+    for (const leg of bet.legs) {
+      const { status, manual } = evaluateLeg(leg, gamesById);
+      const before = seen[leg.id];
+      if (!manual && !gamesById[leg.eventId]) {
+        if (before) now[leg.id] = before;
+        continue;
+      }
+      // A stat correction can take a hit back and give it again: still one hit.
+      now[leg.id] = !manual && OUTCOME[before] && !OUTCOME[status] ? before : status;
+      if (!before) old ||= !!OUTCOME[status];
+      else if (OUTCOME[status] === 'hit' && OUTCOME[before] !== 'hit') legs.push(leg);
+    }
+    if (!old) news.push(bet);
+  }
+  return { seen: now, legs, bets: news };
+}
+
+/** What a bet is called: "2-leg parlay". */
+export const betName = (bet) => (bet.legs.length > 1 ? `${bet.legs.length}-leg parlay` : 'Straight bet');
+
+/** "Damian Lillard", or "POR Moneyline" for a leg on a team. */
+const legName = (leg) => leg.playerName || [leg.teamAbbr, MARKETS[leg.market]?.label || leg.rawLabel || 'Leg'].filter(Boolean).join(' ');
+
+/** Settled bets and legs that hit, in one line: "2-leg parlay lost · Damian Lillard hit". */
+export function newsText({ bets, legs }) {
+  const parts = Object.entries({ won: 'won', lost: 'lost', push: 'pushed', void: 'voided' }).map(([status, word]) => {
+    const some = bets.filter((b) => b.result.status === status);
+    return some.length > 1 ? `${some.length} bets ${word}` : some.length && `${betName(some[0])} ${word}`;
+  });
+  const names = [...new Set(legs.map(legName))];
+  parts.push(names.length > 2 ? `${names.length} legs hit` : names.length && `${names.join(' and ')} hit`);
+  return parts.filter(Boolean).join(' · ');
+}
+
 // --- alerts + sweat line -------------------------------------------------
 
 const SEVERITY = { bad: 0, warn: 1, info: 2 };

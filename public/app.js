@@ -1,6 +1,7 @@
 import {
   MARKETS, UNSUPPORTED, marketGroups, resolveMarket, evaluateLeg, betStatus,
   payoutFor, priceBet, formatOdds, combineOdds, legAlerts, sweatLine,
+  betName, betNews, newsText,
 } from './markets.js';
 import { createSync, loadSaved, statusText } from './sync.js';
 import { markEdited } from './merge.js';
@@ -45,7 +46,8 @@ const state = {
   slate: null,        // today's games and players, for the Add tab
   slateStatus: '',    // 'loading' or 'failed' while the list isn't the latest
   tab: 'home',
-  legStatus: {},      // legId -> last seen status, drives the flash + beep
+  legStatus: {},      // legId -> status when last looked at; see betNews
+  flashAt: {},        // legId -> when its card started flashing
   draft: newDraft(prefs.book),
   picker: newPicker(),
   scores: newScores(prefs.scoresSport),
@@ -108,7 +110,7 @@ const sync = createSync({
     state.pins = freshPins(pins);
     if (SHOWS_BETS.includes(state.tab)) render();
     betLoop.start();
-    toast('Synced from your other device');
+    toast('Synced from your other device', { routine: true });
   },
   onStatus() { if (state.tab === 'settings') updateSettings(); },
   storage,
@@ -183,9 +185,10 @@ async function poll() {
     // What changed while the app was closed is old news, so it isn't animated.
     const catchingUp = ids.some(lastScores.isOnlySaved);
     lastScores.arrived(ids);
-    settleFinished();
+    const settled = checkBets();
     keepGames();
     if (state.tab === 'live') renderLive({ still: catchingUp });
+    else if (state.tab === 'history' && settled.length) renderHistory();
     return !data.errors.length;
   } catch (err) {
     console.warn('poll failed', err);
@@ -451,7 +454,7 @@ async function refreshAll() {
     const screen = tab === 'live' ? (openLegCounts().size ? bets : undefined)
       : ['home', 'games', 'game', 'fantasy', 'add'].includes(tab) ? view : undefined;
     const message = refreshMessage({ screen, bets, sync: synced }, onScreen());
-    if (message) toast(message);
+    if (message) toast(message, { routine: true });
   } finally {
     if (mine === refreshes) spin(false);
   }
@@ -515,9 +518,10 @@ setInterval(checkAge, 5000);
 new MutationObserver(checkAge).observe($('#view'), { childList: true });
 
 /** Freeze a bet's outcome once every game involved has ended. */
+/** Settles every bet that's decided, and returns those it settled. */
 function settleFinished() {
   const games = lastScores.settleable(state.games);
-  let changed = false;
+  const settled = [];
   for (const bet of state.bets) {
     if (bet.result) continue;
     const results = bet.legs.map((leg) => evaluateLeg(leg, games));
@@ -538,9 +542,50 @@ function settleFinished() {
       payout: dead ? 0 : payoutFor(bet, results),
       legs: results.map((r, i) => ({ id: bet.legs[i].id, value: r.value, status: r.status })),
     };
-    changed = true;
+    settled.push(bet);
   }
-  if (changed) persist();
+  if (settled.length) persist();
+  return settled;
+}
+
+// ---------------------------------------------------------------- news about bets
+
+// Screens where a leg that hits flashes on its card. Elsewhere a message names it.
+const SHOWS_LEGS = ['live'];
+const FLASH_MS = 2200;   // two rounds of the flash in styles.css
+
+let news = { legs: [], bets: [] };   // not shown yet
+
+/** Settles bets and announces what changed since the last look, once. Returns the settled bets. */
+function checkBets() {
+  const found = betNews(state.bets, lastScores.settleable(state.games), state.legStatus);
+  state.legStatus = found.seen;
+  const settled = settleFinished();
+  // A bet that's over speaks for its legs.
+  const bets = found.bets.filter((b) => settled.includes(b));
+  const legs = found.legs.filter((leg) => !settled.some((b) => b.legs.includes(leg)));
+  const good = legs.length || bets.some((b) => b.result.status === 'won');
+  if (good) beep(true);
+  if (bets.some((b) => b.result.status === 'lost')) setTimeout(beep, good ? 400 : 0, false);
+  news.legs.push(...legs);
+  news.bets.push(...bets);
+  showNews();
+  return settled;
+}
+
+/** The part of the news you have to be looking for: a hidden app keeps it until you're back. */
+function showNews() {
+  if (document.hidden) return;
+  for (const leg of news.legs) state.flashAt[leg.id] = Date.now();
+  const text = newsText({ bets: news.bets, legs: SHOWS_LEGS.includes(state.tab) ? [] : news.legs });
+  if (text) toast(text, { news: true });
+  news = { legs: [], bets: [] };
+}
+
+/** The flash of any of these legs, picked up where it was if the card is drawn again meanwhile. */
+function flashOf(legs) {
+  const since = Date.now() - Math.max(0, ...legs.map((leg) => state.flashAt[leg.id] || 0));
+  return since < FLASH_MS ? { cls: ' flash', style: ` style="animation-delay:-${since}ms"` } : { cls: '', style: '' };
 }
 
 // ---------------------------------------------------------------- audio
@@ -676,14 +721,7 @@ function legFootHtml(leg, res, alerts = []) {
 
 function legHtml(leg, res) {
   const g = state.games[leg.eventId];
-  const prev = state.legStatus[leg.id];
-  let flash = '';
-  if (prev && prev !== res.status) {
-    if (['hit', 'won'].includes(res.status)) { flash = ' flash'; beep(true); }
-    else if (['bust', 'lost'].includes(res.status)) { flash = ' flash-bad'; beep(false); }
-  }
-  // A saved status isn't remembered, so what the first real answer changes stays quiet.
-  if (!lastScores.isOnlySaved(leg.eventId)) state.legStatus[leg.id] = res.status;
+  const flash = flashOf([leg]);
 
   const isPlayer = MARKETS[leg.market]?.kind === 'player' || leg.playerName;
   const player = g?.players?.[leg.playerId];
@@ -695,7 +733,7 @@ function legHtml(leg, res) {
   const meta = leg.sport === 'nba' && isPlayer && player && g?.state !== 'pre'
     ? `<span class="pmeta">${player.stats?.min ?? 0} MIN &middot; ${player.stats?.pf ?? 0} PF</span>` : '';
 
-  return `<div class="leg ${res.status}${flash}" data-leg="${leg.id}" data-age="${esc(leg.eventId)}">
+  return `<div class="leg ${res.status}${flash.cls}"${flash.style} data-leg="${leg.id}" data-age="${esc(leg.eventId)}">
     ${gameStripHtml(g, leg)}
     <div class="leg-body">
       ${teamsHtml(g)}
@@ -716,7 +754,6 @@ function betHtml(bet) {
   const price = priceBet(bet, results);
   const refund = ['void', 'push'].includes(status);
   const odds = price.repriced ? price.odds : bet.americanOdds || combineOdds(bet.legs.map((l) => l.americanOdds));
-  const title = bet.legs.length > 1 ? `${bet.legs.length}-leg parlay` : 'Straight bet';
   const sub = [
     bet.stake && refund ? `${money(bet.stake)} stake back` : null,
     bet.stake && !refund ? `${money(bet.stake)} to win <b>${money(price.payout != null ? price.payout - bet.stake : null)}</b>` : null,
@@ -739,7 +776,7 @@ function betHtml(bet) {
   return `<article class="bet ${status}${folded ? ' collapsed' : ''}" data-bet="${bet.id}">
     <div class="bet-head" data-collapse="${bet.id}">
       ${book}
-      <span class="bet-title">${title}</span>
+      <span class="bet-title">${betName(bet)}</span>
       ${tally ? `<span class="bet-count">${tally}</span>` : ''}
       <span class="spacer" style="flex:1"></span>
       <button class="icon-btn fold" data-collapse="${bet.id}" title="${folded ? 'Show legs' : 'Hide legs'}" aria-label="Fold">${icon('down')}</button>
@@ -1140,7 +1177,7 @@ function renderSettings() {
     <div class="panel">
       <h3>Preferences</h3>
       <label style="display:flex;align-items:center;gap:9px;font-size:14px;color:var(--text)">
-        <input type="checkbox" id="in-sound" style="width:auto" ${state.prefs.sound ? 'checked' : ''}> Sound when a leg hits or busts
+        <input type="checkbox" id="in-sound" style="width:auto" ${state.prefs.sound ? 'checked' : ''}> Sound when a leg hits, or a bet wins or loses
       </label>
     </div>
     <div class="panel">
@@ -1232,12 +1269,17 @@ function matchLeg(sport, leg) {
 
 // ---------------------------------------------------------------- events
 
-function toast(msg) {
+// News about a bet stays longer, and a routine message never takes its place.
+let newsUntil = 0;
+function toast(msg, { news = false, routine = false } = {}) {
+  if (routine && Date.now() < newsUntil) return;
+  const ms = news ? 4000 : 2600;
+  if (news) newsUntil = Date.now() + ms;
   const node = $('#toast');
   node.textContent = msg;
   node.classList.add('show');
   clearTimeout(node._t);
-  node._t = setTimeout(() => node.classList.remove('show'), 2600);
+  node._t = setTimeout(() => node.classList.remove('show'), ms);
 }
 
 const TABS = ['home', 'live', 'games', 'fantasy', 'add', 'history', 'settings'];
@@ -1495,9 +1537,11 @@ document.addEventListener('click', async (ev) => {
     const bet = state.bets.find((b) => b.legs.some((l) => l.id === t.dataset.leg));
     if (bet) {
       const leg = bet.legs.find((l) => l.id === t.dataset.leg);
+      checkBets();   // so the only news is this tap
+      delete state.flashAt[leg.id];
       leg.manualStatus = leg.manualStatus === t.dataset.manual ? null : t.dataset.manual;
       markEdited(bet);
-      settleFinished(); persist(); renderLive();
+      checkBets(); persist(); renderLive();
     }
     return;
   }
@@ -1676,6 +1720,8 @@ window.addEventListener('online', () => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { stopView(); switchVersion().catch(() => {}); return; }
+  showNews();
+  if (state.tab === 'live') renderLive();
   checkAge(); sync.now(); betLoop.start(); startView();
   arrived = { at: Date.now(), touched: false };
   switchVersion().catch(() => {});
