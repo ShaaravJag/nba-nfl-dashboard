@@ -19,7 +19,7 @@ export const cutoff = (limitMs) => (limitMs ? AbortSignal.timeout(limitMs) : und
 /** Waits as long as it takes unless given a limit, which every /api file does. */
 export async function fetchJson(url, limitMs) {
   const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': UA }, signal: cutoff(limitMs) });
-  if (!res.ok) throw new Error(`ESPN ${res.status} for ${url}`);
+  if (!res.ok) throw Object.assign(new Error(`ESPN ${res.status} for ${url}`), { status: res.status });
   return res.json();
 }
 

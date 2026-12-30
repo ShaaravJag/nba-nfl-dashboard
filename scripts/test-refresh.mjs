@@ -5,6 +5,8 @@ import { createRequests, createLoop } from '../public/fresh.js';
 import liveApi from '../api/live.js';
 import scoresApi from '../api/scores.js';
 import boxApi from '../api/box.js';
+import slateApi from '../api/slate.js';
+import fantasyApi from '../api/fantasy.js';
 
 let failures = 0;
 function check(label, actual, expected) {
@@ -162,11 +164,12 @@ function appLoop() {
 
 // The real API, with ESPN swapped for one that can fail or never answer. Each
 // test names the addresses that do.
-function espn({ stuck = [], down = [], answers = () => ({}) }) {
+function espn({ stuck = [], down = [], gone = [], answers = () => ({}) }) {
   globalThis.fetch = async (url, { signal } = {}) => {
     const hits = (list) => list.some((part) => String(url).includes(part));
     if (hits(stuck)) return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
     if (hits(down)) return new Response('{}', { status: 500 });
+    if (hits(gone)) return new Response('{}', { status: 404 });
     return Response.json(answers(String(url)));
   };
 }
@@ -212,6 +215,52 @@ for (const [what, handler, url] of [['scores', scoresApi, '/api/scores?sport=nba
   espn({ stuck: ['/roster'], answers: () => pre });
   const r = await call(boxApi, '/api/box?sport=nba&id=1');
   check('a game that hasn\'t started still arrives when its rosters are stuck', [r.status, r.body.state, r.body.rosters, inTime(r)], [200, 'pre', [[], []], true]);
+}
+
+console.log('\nThe API: player list');
+{
+  // One game per sport, and a player on every team.
+  const team = (homeAway, id) => ({ homeAway, team: { id, abbreviation: `T${id}` } });
+  const answers = (url) => {
+    const ids = url.includes('basketball') ? ['1', '2'] : ['3', '4'];
+    if (!url.includes('/roster')) return { events: [{ id: `g${ids[0]}`, competitions: [{ competitors: [team('home', ids[0]), team('away', ids[1])] }] }] };
+    const id = url.match(/teams\/(\d+)/)[1];
+    return { athletes: [{ id: `p${id}`, displayName: `Player ${id}` }] };
+  };
+  const list = async (broken) => {
+    espn({ answers, ...broken });
+    const r = await call(slateApi, '/api/slate');
+    return { ...r, says: [r.status, (r.body.games || []).length, (r.body.players || []).length, r.body.missing], reuse: Number(r.cache.match(/s-maxage=(\d+)/)?.[1] || 0) };
+  };
+
+  const whole = await list({});
+  check('a complete list has nothing missing and is shared for 10 minutes', [whole.says, whole.reuse], [[200, 2, 4, []], 600]);
+  const allStars = await list({ gone: ['teams/2/roster'] });
+  check('a team ESPN has no roster for isn\'t missing', [allStars.says, allStars.reuse], [[200, 2, 3, []], 600]);
+  for (const [how, key] of [['failing', 'down'], ['never answering', 'stuck']]) {
+    const none = await list({ [key]: ['espn.com'] });
+    check(`ESPN ${how} is an error within 8 seconds, and isn't reused`, [none.status, none.cache, inTime(none)], [502, 'no-store', true]);
+    const oneSport = await list({ [key]: ['/football/'] });
+    check(`one sport ${how}: the rest arrives and the sport is named`, [oneSport.says, inTime(oneSport)], [[200, 1, 2, ['nfl']], true]);
+    const oneTeam = await list({ [key]: ['teams/2/roster'] });
+    check(`one roster ${how}: the rest arrives and its sport is named`, [oneTeam.says, inTime(oneTeam)], [[200, 2, 3, ['nba']], true]);
+    check('...and a partial list isn\'t shared for long', [oneSport.reuse, oneTeam.reuse], [15, 15]);
+  }
+}
+
+console.log('\nThe API: Fantasy');
+{
+  Object.assign(process.env, { FANTASY_KEY: 'test', ESPN_S2: 'test', ESPN_SWID: 'test' });
+  const answers = (url) => (url.includes('/state/nfl') ? { season: '2026', week: 7 } : {});
+  const matchups = async (stuck) => { espn({ stuck, answers }); return call(fantasyApi, '/api/fantasy', { 'x-fantasy-key': 'test' }); };
+  const errorsOf = (r, platform) => [...new Set((r.body.leagues || []).filter((l) => l.platform === platform).map((l) => l.error))];
+
+  const all = await matchups(['/state/nfl']);
+  check('nothing answering is an error within 8 seconds', [all.status, inTime(all)], [502, true]);
+  const espnStuck = await matchups(['fantasy.espn.com']);
+  check('stuck ESPN leagues say so within 8 seconds', [espnStuck.status, errorsOf(espnStuck, 'espn'), inTime(espnStuck)], [200, ['Couldn\'t reach ESPN.'], true]);
+  const sleeperStuck = await matchups(['/matchups/']);
+  check('a stuck Sleeper league says so within 8 seconds', [sleeperStuck.status, errorsOf(sleeperStuck, 'sleeper'), inTime(sleeperStuck)], [200, ['Couldn\'t reach Sleeper.'], true]);
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);

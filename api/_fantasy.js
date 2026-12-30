@@ -2,7 +2,7 @@
 // Each platform's own scoring decides the points; ESPN's NFL scoreboard
 // supplies the game every player is in. Underscore prefix keeps Vercel from
 // routing this file as an endpoint.
-import { fetchJson, weekUrl, normalizeScoreboard } from './_espn.js';
+import { LIMIT_MS, cutoff, fetchJson, weekUrl, normalizeScoreboard } from './_espn.js';
 import { minutesRemaining } from '../public/markets.js';
 
 // Not secret -- the ids are in every league URL. The ESPN login is: it lives in
@@ -18,8 +18,8 @@ const SLEEPER_STATS = 'https://api.sleeper.com';
 const espnLeagueUrl = (season, id) =>
   `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${season}/segments/0/leagues/${id}`;
 
-async function getJson(url, headers = {}) {
-  const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'bet-tracker (personal use)', ...headers } });
+async function getJson(url, headers = {}, limitMs = LIMIT_MS) {
+  const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'bet-tracker (personal use)', ...headers }, signal: cutoff(limitMs) });
   if (!res.ok) {
     const err = new Error(`${res.status} for ${url.split('?')[0]}`);
     err.status = res.status;
@@ -391,7 +391,7 @@ export function normalizeSleeper(src, league, games) {
 // and loads in the background: a cold start skips the links rather than wait.
 function sleeperEspnIds() {
   const load = cached('sleeper:espnIds', 12 * 3600e3, async () => {
-    const all = await getJson(`${SLEEPER}/players/nfl`);
+    const all = await getJson(`${SLEEPER}/players/nfl`, {}, 30000);   // nothing waits for it
     const ids = {};
     for (const [pid, p] of Object.entries(all)) if (p?.espn_id) ids[pid] = String(p.espn_id);
     return ids;
@@ -460,7 +460,7 @@ export async function loadFantasy({ week } = {}) {
   const current = Number(nfl.week) || 1;
   const wk = Number.isInteger(week) && week >= 1 && week <= 18 ? week : current;
   // The scoreboard and every league load side by side.
-  const gamesP = fetchJson(weekUrl('nfl', wk)).then(gamesByTeam);
+  const gamesP = fetchJson(weekUrl('nfl', wk), LIMIT_MS).then(gamesByTeam);
   gamesP.catch(() => {});
   const leagues = await Promise.all(LEAGUES.map(async (lg) => {
     const data = lg.platform === 'espn' ? await loadEspn(lg, season, wk, gamesP) : await loadSleeper(lg, season, wk, gamesP);

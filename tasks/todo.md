@@ -36,12 +36,12 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `api/_espn.js`, `api/live.js`, `api/scores.js`, `api/box.js`, `scripts/test-refresh.mjs`
   - Size: S
 
-- [ ] **Task 3: Player list and Fantasy: the same**
+- [x] **Task 3: Player list and Fantasy: the same**
   - Acceptance:
-    - [ ] `/api/slate` with ESPN down answers with an error; with one sport or one roster down it
+    - [x] `/api/slate` with ESPN down answers with an error; with one sport or one roster down it
           returns the rest and names that sport in `missing`
-    - [ ] Neither answer is marked for 10-minute reuse, and a complete list still is
-    - [ ] Fantasy answers within 8 seconds when Sleeper or ESPN is stuck, and a stuck league shows
+    - [x] Neither answer is marked for 10-minute reuse, and a complete list still is
+    - [x] Fantasy answers within 8 seconds when Sleeper or ESPN is stuck, and a stuck league shows
           the message it has today
   - Verify: `node scripts/test-refresh.mjs` and `node scripts/test-fantasy.mjs`
   - Depends on: 2
