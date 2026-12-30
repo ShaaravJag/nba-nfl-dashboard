@@ -1,0 +1,57 @@
+// Home: today's games from both sports on one screen. Which games are today's,
+// and the HTML. Pure functions of the data they are handed, like scores.js --
+// app.js owns fetching, timing and state.
+
+import { sportsDay } from './saved.js';
+import { isOld } from './fresh.js';
+import { gridHtml, skeletonGrid, unscheduled } from './scores.js';
+
+export const SPORTS = ['nba', 'nfl'];
+
+/** Did this game start on the sports day `today`? The NFL comes a week at a time. */
+export function isToday(g, today) {
+  // A game with no time yet is listed at midnight, which counts towards the day before.
+  if (unscheduled(g)) return false;
+  const start = Date.parse(g.start);
+  return !Number.isNaN(start) && sportsDay(new Date(start)) === today;
+}
+
+/** Today's games on a sport's board: { data, at, saved, error }, with data null until it loads. */
+export const todaysGames = ({ data }) => (data ? data.games.filter((g) => isToday(g, data.today)) : []);
+
+/** "Thursday, 8:15 PM", or '' if the board has no later game with a time. */
+function nextStart({ data }) {
+  const later = data.games.filter((g) => g.state === 'pre' && !unscheduled(g) && sportsDay(new Date(g.start)) > data.today);
+  const start = later.map((g) => Date.parse(g.start)).sort((a, b) => a - b)[0];
+  if (!start) return '';
+  const d = new Date(start);
+  return `${d.toLocaleDateString('en-US', { weekday: 'long' })}, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+const note = (text) => `<div class="home-note">${text}</div>`;
+
+/** Every game today, and a line for each sport that's missing. boards is { nba, nfl }. */
+export function gamesHtml(boards, { legCounts, pins, now = Date.now() }) {
+  const games = SPORTS.flatMap((s) => todaysGames(boards[s]));
+  const loading = SPORTS.filter((s) => !boards[s].data && !boards[s].error);
+  // With no games to show an age on, an old "no games today" can't be told from a current one.
+  const failed = SPORTS.filter((s) => boards[s].error
+    && (!boards[s].data || (!todaysGames(boards[s]).length && isOld({ at: boards[s].at }, now))));
+  const none = SPORTS.filter((s) => !loading.includes(s) && !failed.includes(s) && !todaysGames(boards[s]).length);
+
+  if (failed.length === SPORTS.length) {
+    return `<div class="empty"><div class="title">Couldn't load scores</div><div class="note">Check your connection. Retrying automatically.</div>
+      <button class="btn ghost sm" data-retry style="margin-top:14px">Try again</button></div>`;
+  }
+  const next = none.includes('nfl') ? nextStart(boards.nfl) : '';
+  if (none.length === SPORTS.length) {
+    return `<div class="empty"><div class="title">No games today</div>${next ? `<div class="note">Next NFL game: ${next}.</div>` : ''}
+      <button class="btn ghost sm" data-goto="games" style="margin-top:14px">See other days</button></div>`;
+  }
+  return [
+    ...failed.map((s) => note(`Couldn't load ${s.toUpperCase()} games. Retrying.`)),
+    ...(games.length ? loading.map((s) => note(`Loading ${s.toUpperCase()} games…`)) : []),
+    games.length ? gridHtml(games, { legCounts, pins, tagged: true }) : loading.length ? skeletonGrid() : '',
+    ...none.map((s) => note(`No ${s.toUpperCase()} games today.${s === 'nfl' && next ? ` Next: ${next}.` : ''}`)),
+  ].join('');
+}

@@ -86,7 +86,7 @@ When there's less to show:
 | Situation | What Home says |
 |---|---|
 | No games in one sport today | A line under the games: "No NFL games today. Next: Thursday, 8:15 PM." The next game is named only for the NFL, and only if it's in the same week. |
-| No games in either | "No games today", with that same line and a button to Games. |
+| No games in either | "No games today", the next NFL game if it's known, and a button to Games. |
 | One sport hasn't loaded | The other sport's games, and "Couldn't load NFL games. Retrying." above them. |
 | Nothing has loaded yet | Loading placeholders, as on Games. |
 

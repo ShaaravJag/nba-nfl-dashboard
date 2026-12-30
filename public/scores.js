@@ -78,7 +78,7 @@ export function sortGames(games, { pins = {}, legCounts = new Map() } = {}) {
 // both team names get the tile's full width (a status column down the side
 // cut "Timberwolves" to "Timber…" on a phone). Network, odds and your legs go
 // in a footer.
-function tileHtml(g, legs, pinned) {
+function tileHtml(g, legs, pinned, tagged) {
   const pre = g.state === 'pre';
   const final = g.state === 'post';
   const side = (s) => {
@@ -89,6 +89,7 @@ function tileHtml(g, legs, pinned) {
       <div class="gt-num">${num}${ball}<div class="gt-name">${esc(s.short || s.abbr)}</div></div></div>`;
   };
   const foot = [];
+  if (tagged) foot.push(`<span class="gt-tag">${esc(g.sport.toUpperCase())}</span>`);
   if (g.broadcast) foot.push(`<span class="gt-net">${esc(g.broadcast)}</span>`);
   if (g.downDistance) foot.push(`<span class="gt-net">${esc(g.downDistance)}</span>`);
   if (pre && oddsText(g.odds).length) foot.push(`<span class="gt-odds">${oddsText(g.odds).map(esc).join(' &middot; ')}</span>`);
@@ -103,8 +104,9 @@ function tileHtml(g, legs, pinned) {
   </button>`;
 }
 
-const gridHtml = (games, ctx) => `<div class="games-grid">${sortGames(games, ctx)
-  .map((g) => tileHtml(g, ctx.legCounts.get(g.id), !!ctx.pins[pinKey(g)])).join('')}</div>`;
+/** The tiles, in order. ctx.tagged names each game's sport, for a grid that mixes them. */
+export const gridHtml = (games, ctx) => `<div class="games-grid">${sortGames(games, ctx)
+  .map((g) => tileHtml(g, ctx.legCounts.get(g.id), !!ctx.pins[pinKey(g)], ctx.tagged)).join('')}</div>`;
 
 // Seven days around the server's sports day (Eastern, rolling over at 6am), not
 // the phone's clock, so the strip and the slate always agree.
@@ -147,7 +149,7 @@ function byDay(games) {
 }
 
 // Placeholder tiles shaped like the real ones while the slate loads.
-function skeletonGrid() {
+export function skeletonGrid() {
   const side = '<div class="skel-row"><span class="skel round" style="width:26px;height:26px"></span><span class="skel" style="width:48%;height:14px"></span></div>';
   const tile = `<div class="skel-tile">${side}${side}<span class="skel" style="width:60%;height:8px"></span></div>`;
   return `<div class="games-grid" aria-label="Loading games">${tile.repeat(6)}</div>`;
