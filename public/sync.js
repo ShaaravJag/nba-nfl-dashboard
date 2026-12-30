@@ -101,6 +101,13 @@ export function createSync({ getLocal, onMerge, onStatus = () => {}, storage = l
     seen = recordOf({ bets, pins });
   }
 
+  // Always store and show together. `seen` now covers everything stored, so a
+  // bet this tab was never given would look like one it deleted.
+  function keep(copy, record, tabBehind) {
+    store(copy, record);
+    if (tabBehind) onMerge(copy.bets, copy.pins);
+  }
+
   // --- the server ---
 
   const send = (url, { headers, ...options } = {}) => request(url, {
@@ -139,20 +146,26 @@ export function createSync({ getLocal, onMerge, onStatus = () => {}, storage = l
   /** True once this device and the server hold the same thing. */
   async function attempt() {
     const code = currentCode();
+    const record = storage.getItem(RECORD_KEY);
     const row = await read(code);
-    if (currentCode() !== code) return false;
+    // If another tab synced while we waited, this reply may be older than the
+    // record, and a bet that tab just uploaded would look deleted. Read again.
+    if (currentCode() !== code || storage.getItem(RECORD_KEY) !== record) return false;
 
     // No awaits from here to the save, so nothing can change underneath.
     const local = takeLocal();
     const remote = Array.isArray(row?.payload?.bets) ? { bets: row.payload.bets, pins: row.payload.pins || {} } : null;
     const both = merge(remote && local.record, local, remote || { bets: [], pins: {} });
     // The server's copy is taken in now, whether or not our own save goes through.
-    store(both, remote && { code, ...recordOf(remote) });
-    if (local.tabBehind || both.localChanged) onMerge(both.bets, both.pins);
+    keep(both, remote && { code, ...recordOf(remote) }, local.tabBehind || both.localChanged);
     if (!both.remoteChanged) return true;
 
-    if (!await write(code, both, row)) return false;
-    if (currentCode() === code) store(takeLocal(), { code, ...recordOf(both) });
+    // Noted before the save goes out: the app shares these lists, and can add a
+    // bet to them while we wait that the server never got.
+    const sent = { code, ...recordOf(both) };
+    if (!await write(code, both, row) || currentCode() !== code) return false;
+    const after = takeLocal();   // it may have changed while the save was out
+    keep(after, sent, after.tabBehind);
     return true;
   }
 
@@ -189,8 +202,7 @@ export function createSync({ getLocal, onMerge, onStatus = () => {}, storage = l
     /** Call after changing bets or pins: saves them here, then on the server. */
     changed() {
       const local = takeLocal();
-      store(local, local.record);
-      if (local.tabBehind) onMerge(local.bets, local.pins);
+      keep(local, local.record, local.tabBehind);
       if (!enabled) return;
       onStatus();
       // Debounced so a burst of edits is one write.

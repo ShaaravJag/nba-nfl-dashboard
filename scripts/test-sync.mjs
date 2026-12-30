@@ -165,10 +165,12 @@ function openTab(server, storage = newStorage({ 'bt.sync.code': 'code' }), { clo
     async request(url, options = {}) {
       if (!tab.online) throw new Error('Failed to fetch');
       if (tab.stuck) return new Promise((_, reject) => options.signal?.addEventListener('abort', () => reject(options.signal.reason)));
+      if (options.method && tab.duringSave) { tab.duringSave(); tab.duringSave = null; }
       const body = options.body && JSON.parse(options.body);
       if (body?.updated_at) body.updated_at = new Date(Date.parse(body.updated_at) + clockOff).toISOString();
       const res = await server.handle(url, { ...options, body: body && JSON.stringify(body) });
-      if (!tab.online) throw new Error('Failed to fetch');
+      if (tab.hold) await tab.hold;
+      if (tab.losesReplies && !tab.online) throw new Error('Failed to fetch');
       return res;
     },
   });
@@ -427,6 +429,53 @@ console.log('\nSync: two tabs in one browser');
   check('a bet deleted in one tab goes from the other', [two.ids(), reloaded.ids(), server.bets()], Array(3).fill(['y']));
 }
 
+for (const [what, duringSave, want] of [
+  ['adds a bet', (two) => two.add('z'), ['x', 'y', 'z']],
+  ['deletes a bet', (two) => two.remove('x'), ['y']],
+]) {
+  const server = newServer();
+  const storage = newStorage({ 'bt.sync.code': 'code' });
+  const one = openTab(server, storage), two = openTab(server, storage);
+  one.add('x'); await syncAll(one, two);
+  one.add('y');
+  one.duringSave = () => duringSave(two);
+  await one.sync.now();
+  await syncAll(one, two);
+  check(`the other tab ${what} in the middle of a save: it counts`, [one.ids(), two.ids(), server.bets()], Array(3).fill(want));
+}
+{
+  // The same moment, on the device itself: the bet is added while its own save is out.
+  const { server, a, b } = pair();
+  a.add('x');
+  a.duringSave = () => a.add('y');
+  await a.sync.now();
+  await syncAll(a, b);
+  check('a bet added in the middle of a save is kept', [a.ids(), b.ids(), server.bets()], Array(3).fill(['x', 'y']));
+}
+{
+  const { server, a, b } = pair();
+  b.add('phone'); await syncAll(b);
+  a.add('x');
+  a.duringSave = () => a.add('y');
+  await a.sync.now();
+  await syncAll(a, b);
+  check('...also when that save took in a bet from the other device', [a.ids(), b.ids(), server.bets()], Array(3).fill(['phone', 'x', 'y']));
+}
+
+{
+  const server = newServer();
+  const storage = newStorage({ 'bt.sync.code': 'code' });
+  const one = openTab(server, storage), two = openTab(server, storage);
+  one.add('x'); await syncAll(one, two);
+  let release;
+  one.hold = new Promise((r) => { release = r; });
+  const slow = one.sync.now(); await settle();
+  two.add('y'); await two.sync.now();
+  one.hold = null;
+  release(); await slow;
+  check('a slow reply from before the other tab uploaded a bet doesn\'t remove it', [one.saved(), server.bets()], [['x', 'y'], ['x', 'y']]);
+}
+
 console.log('\nSync: storage that fails');
 {
   const { server, a, b } = pair();
@@ -463,6 +512,64 @@ for (const key of ['bt.pins.v1', 'bt.sync.base']) {
     await syncAll(reloaded, b);
     check(`saved bets ${label}: nothing is deleted anywhere`, [reloaded.ids(), b.ids(), server.bets()], Array(3).fill(['x', 'y']));
   }
+}
+
+console.log('\nSync: random use');
+// Two devices do random things while their syncs overlap. When everyone is back
+// online, exactly the bets nobody deleted should be left.
+async function randomSession(seed, { tabsEach, losesReplies = false }) {
+  let n = seed * 7919;
+  const rand = (max) => { n = (n * 48271) % 2147483647; return n % max; };
+  const pause = async (max) => { for (let i = rand(max); i > 0; i--) await null; };
+  const server = newServer();
+  const { handle } = server;
+  server.handle = async (...args) => { await pause(8); const res = await handle(...args); await pause(8); return res; };
+  const storages = [0, 1].map(() => newStorage({ 'bt.sync.code': 'code' }));
+  const open = (storage, online = true) => Object.assign(openTab(server, storage), { online, losesReplies });
+  const tabs = [0, 1].flatMap((d) => Array.from({ length: tabsEach }, () => open(storages[d])));
+  const added = new Set();
+  const deleted = new Set();
+  for (let step = 0; step < 40; step++) {
+    const i = rand(tabs.length);
+    const tab = tabs[i];
+    const what = rand(10);
+    if (what < 3) { const id = `b${step}`; tab.add(id); added.add(id); }
+    else if (what < 5 && tab.bets.length) { const { id } = tab.bets[rand(tab.bets.length)]; tab.remove(id); deleted.add(id); }
+    else if (what === 5 && tab.bets.length) tab.change((t) => markEdited(t.bets[rand(t.bets.length)]));
+    else if (what === 6) { for (const t of tabs) if (t.storage === tab.storage) t.online = !t.online; }
+    else if (what === 7) { if (tabsEach === 1) await tab.sync.now(); tabs[i] = open(tab.storage, tab.online); }
+    else tab.sync.now();
+    await pause(12);
+  }
+  for (const t of tabs) t.online = true;
+  for (let i = 0; i < 3; i++) await syncAll(...tabs);
+  const want = [...added].filter((id) => !deleted.has(id)).sort();
+  const everywhere = [...tabs.map((t) => t.ids()), server.bets()];
+  return {
+    seed,
+    lost: want.filter((id) => everywhere.some((ids) => !ids.includes(id))),
+    back: [...deleted].filter((id) => everywhere.some((ids) => ids.includes(id))),
+  };
+}
+{
+  // For a longer search: node scripts/test-sync.mjs <how many> <first seed>
+  const RUNS = Number(process.argv[2]) || 300;
+  const FIRST = Number(process.argv[3]) || 1;
+  const search = async (options, isWrong) => {
+    const wrong = [];
+    for (let seed = FIRST; seed < FIRST + RUNS; seed++) {
+      const found = await randomSession(seed, options);
+      if (isWrong(found)) wrong.push(found);
+    }
+    return wrong.slice(0, 3);
+  };
+  const lost = (s) => s.lost.length > 0;
+  check(`${RUNS} random sessions: nothing lost, nothing deleted comes back`,
+    await search({ tabsEach: 1 }, (s) => lost(s) || s.back.length > 0), []);
+  // With two tabs or a lost reply, a bet deleted the instant it uploads can come
+  // back once, because nobody knew it had arrived. Losing one is never allowed.
+  check(`${RUNS} with two tabs open on each: nothing lost`, await search({ tabsEach: 2 }, lost), []);
+  check(`${RUNS} more with replies lost to a bad connection: nothing lost`, await search({ tabsEach: 2, losesReplies: true }, lost), []);
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
