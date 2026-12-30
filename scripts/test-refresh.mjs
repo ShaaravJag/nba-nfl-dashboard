@@ -324,6 +324,8 @@ console.log('\nThe API: Fantasy');
   check('nothing answering is an error within 8 seconds', [all.status, inTime(all)], [502, true]);
   const espnStuck = await matchups(['fantasy.espn.com']);
   check('stuck ESPN leagues say so within 8 seconds', [espnStuck.status, errorsOf(espnStuck, 'espn'), inTime(espnStuck)], [200, ['Couldn\'t reach ESPN.'], true]);
+  const gamesStuck = await matchups(['/scoreboard']);
+  check('the NFL games never arriving doesn\'t hold up the answer', [gamesStuck.status !== 'no answer', inTime(gamesStuck)], [true, true]);
   const sleeperStuck = await matchups(['/matchups/']);
   check('a stuck Sleeper league says so within 8 seconds', [sleeperStuck.status, errorsOf(sleeperStuck, 'sleeper'), inTime(sleeperStuck)], [200, ['Couldn\'t reach Sleeper.'], true]);
 }

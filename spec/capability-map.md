@@ -7,7 +7,7 @@ Goal: make the app run more reliably and feel better to use, for me and a few fr
 | Module id | Responsibility | Depends on |
 |---|---|---|
 | `safe-sync` | Bets and pins from every paired device are kept; offline changes upload on reconnect | – |
-| `honest-refresh` | Time limits on requests, an "updated 3 min ago" label, a refresh button that admits failure | – |
+| `honest-refresh` | Time limits on requests, a "4 min old" label, a refresh button that admits failure | – |
 | `faster-start` | Last known scores appear instantly; bets no longer wait for the player list | `honest-refresh` |
 | `home` | Home screen with today's NBA and NFL games, the new name, better use of laptop width | `honest-refresh` |
 | `favorite-teams` | Follow teams so their games always come first | `home`, `safe-sync` |
@@ -15,8 +15,8 @@ Goal: make the app run more reliably and feel better to use, for me and a few fr
 Build order: `safe-sync` → `honest-refresh` → `faster-start` → `home` → `favorite-teams`
 
 Each module gets its own spec in this folder, `SPEC-<module id>.md`, written and approved
-before its code. `safe-sync` is built, `honest-refresh` has an approved
-spec, and the others have no spec yet.
+before its code. `safe-sync` and `honest-refresh` are built, and the others have no
+spec yet.
 
 ## Decisions already made
 

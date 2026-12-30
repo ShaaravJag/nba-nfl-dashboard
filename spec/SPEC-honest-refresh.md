@@ -1,6 +1,6 @@
 # Spec: Honest Refresh — V1
 
-Status: approved 2026-12-30
+Status: implemented 2026-12-30
 Module: `honest-refresh` in [capability-map.md](capability-map.md)
 
 ## Objective
@@ -127,6 +127,8 @@ For scale: the slowest live-site request measured was 1.2 seconds, for an uncach
 - Opening Add reloads the player list if it failed or is more than 10 minutes old, without
   touching anything you've typed.
 - If the list couldn't load, it says so and offers "Try again", not "No match".
+- A list over an hour old is dropped if it can't be reloaded. It could be yesterday's, and tie a
+  new bet to a finished game.
 - Import doesn't save bets while the list is missing. It tries to load the list, and if it
   can't, says so and keeps your pasted text.
 
@@ -159,27 +161,27 @@ fake clock and a fake `fetch`, so it's fast and needs no network.
 
 Each is a test in `scripts/test-refresh.mjs` unless marked otherwise.
 
-- [ ] The label matches the table above, including just before and after 30 seconds and 3 minutes.
-- [ ] A wrong device clock doesn't change the age shown.
-- [ ] A screen where every game is final never goes out of date.
-- [ ] A request that never answers is dropped after 10 seconds, and the next one goes out.
-- [ ] Refreshing while a request is stuck sends a new one at once, and a late answer to the old
+- [x] The label matches the table above, including just before and after 30 seconds and 3 minutes.
+- [x] A wrong device clock doesn't change the age shown.
+- [x] A screen where every game is final never goes out of date.
+- [x] A request that never answers is dropped after 10 seconds, and the next one goes out.
+- [x] Refreshing while a request is stuck sends a new one at once, and a late answer to the old
       one is ignored.
-- [ ] `/api/live` with ESPN down answers with an error, not "OK".
-- [ ] `/api/live` with one stuck game returns the others within 8 seconds.
-- [ ] `/api/slate` with ESPN down answers with an error, and a partial list says what's missing.
+- [x] `/api/live` with ESPN down answers with an error, not "OK".
+- [x] `/api/live` with one stuck game returns the others within 8 seconds.
+- [x] `/api/slate` with ESPN down answers with an error, and a partial list says what's missing.
       Neither is marked for 10-minute reuse.
-- [ ] By hand: with the API failing, Games, a box score and Live each go amber, lose their live
+- [x] By hand: with the API failing, Games, a box score and Live each go amber, lose their live
       dots and keep their scores, then recover without a tap once it works again.
-- [ ] By hand: opened with no connection, Live says it couldn't load the game, then recovers.
-- [ ] By hand: the refresh button says "Couldn't refresh" when it fails and "Refreshed" when it
+- [x] By hand: opened with no connection, Live says it couldn't load the game, then recovers.
+- [x] By hand: the refresh button says "Couldn't refresh" when it fails and "Refreshed" when it
       works, on each tab.
-- [ ] By hand: opened with no connection, Add says the list couldn't load, then works after
+- [x] By hand: opened with no connection, Add says the list couldn't load, then works after
       reconnecting without a restart. Text typed there survives.
-- [ ] By hand: importing with no player list saves nothing and keeps the pasted text.
-- [ ] By hand: a first bet on a live game gets its second update within 10 seconds.
-- [ ] By hand: the header fits on one line at 375px wide with every label.
-- [ ] Every existing suite still passes.
+- [x] By hand: importing with no player list saves nothing and keeps the pasted text.
+- [x] By hand: a first bet on a live game gets its second update within 10 seconds.
+- [x] By hand: the header fits on one line at 375px wide with every label.
+- [x] Every existing suite still passes.
 
 ### Known limits
 

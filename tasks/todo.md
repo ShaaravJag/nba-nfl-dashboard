@@ -122,10 +122,10 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `public/app.js`
   - Size: XS
 
-- [ ] **Task 9: Docs and final checks**
+- [x] **Task 9: Docs and final checks**
   - Acceptance:
-    - [ ] The README describes the label, the time limits and the known limits, and lists `fresh.js`
-    - [ ] Every success criterion in the spec is checked off, and its status is `implemented`
+    - [x] The README describes the label, the time limits and the known limits, and lists `fresh.js`
+    - [x] Every success criterion in the spec is checked off, and its status is `implemented`
   - Verify: every suite passes; break each safeguard on purpose and confirm a test catches it
   - Depends on: 5, 7, 8
   - Files: `README.md`, `spec/SPEC-honest-refresh.md`, `spec/capability-map.md`, `tasks/todo.md`
@@ -133,6 +133,6 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ### Checkpoint C: ready to ship
 
-- [ ] Review the full diff
+- [x] Review the full diff
 - [ ] Ask before pushing to `main`, which deploys
 - [ ] After deploying, reopen the app on every device. This also finishes the last `safe-sync` step

@@ -19,7 +19,16 @@ edge cache. Every poll from every device collapses into one upstream fetch per
 5 seconds.
 
 Polling runs at 3s while a tracked game is live and the tab is visible, 15s in the
-background, and stops when nothing is in progress.
+background, and 30s when nothing is in progress.
+
+The header says whether the scores on screen are current: "Live", "Up to date", or
+their age in amber, like "4 min old". Scores count as old after 30 seconds with a game
+in progress, or 3 minutes without one. Old scores stay on screen, but their live dots
+and badges turn grey. Finished games never count as old.
+
+A request that gets no answer is dropped after 10 seconds and tried again at the normal
+pace. The API gives ESPN and Sleeper 3.5 seconds per request, so one stuck game can't
+hold up the rest, and it answers with an error when nothing loaded.
 
 The **Games** tab is every NBA game by day and every NFL game by week, as REAL-style
 tiles. Tapping one opens an ESPN-style box score -- every column, starters and bench,
@@ -57,6 +66,7 @@ refreshes every 5s.
 |---|---|
 | `public/markets.js` | Market catalog and settlement. The file that decides what can be tracked. |
 | `public/app.js` | State, polling loop, rendering. |
+| `public/fresh.js` | Request time limits, update loops, and the rules for calling scores current. |
 | `public/sync.js` | Cross-device sync over Supabase REST. No client library. |
 | `public/merge.js` | Combines two devices' bets and pins. Pure functions. |
 | `public/import-prompt.js` | The screenshot→JSON prompt, with its market enum generated from the catalog. |
@@ -67,7 +77,7 @@ refreshes every 5s.
 | `api/scores.js` | One sport's scoreboard: NBA by day, NFL by week. |
 | `api/box.js` | One game's full box score, in ESPN's own columns, plus its feed. |
 | `api/_feed.js` | Replays the play-by-play into the feed's running lines and details. |
-| `api/slate.js` | Today's games plus a searchable player index. |
+| `api/slate.js` | Today's games plus a searchable player index, and which sports are incomplete. |
 | `api/fantasy.js`, `api/_fantasy.js` | Your three fantasy matchups, behind the fantasy key. |
 | `public/fantasy.js` | HTML for the Fantasy view. |
 
@@ -75,11 +85,11 @@ refreshes every 5s.
 
 ```
 npm run dev     # http://localhost:4321
-npm test        # sync, settlement, alerts and box scores
+npm test        # sync, refreshing, settlement, alerts and box scores
 ```
 
-The sync suite simulates several devices and never touches the network. The rest use
-real finished games: `npm test` replays a completed NBA game through the settlement logic and checks the
+The sync suite simulates several devices, and the refresh suite an ESPN that fails or
+never answers. Neither touches the network. The rest use real finished games: `npm test` replays a completed NBA game through the settlement logic and checks the
 box-score tables against known final numbers, so the maths can be checked without
 waiting for tip-off. The feed suite replays whole games play by play and requires
 the result to equal ESPN's final box score for every player and stat.
@@ -90,6 +100,10 @@ Either search the slate and build a leg by hand, or hit **Copy import prompt**,
 paste it into a Claude chat with your bet-slip screenshots, and paste the JSON back
 in. The prompt handles several screenshots, several sportsbooks, and several
 parlays at once.
+
+If today's games and players can't load, the tab says so and offers "Try again".
+Import won't save a leg it can't match while part of the list is missing, because a leg
+with no game attached never updates.
 
 ## Deploying
 
@@ -150,6 +164,10 @@ against ESPN's box scores.
   comes back. NFL box scores leave out players without a stat, so an NFL player who
   sits without being listed as out isn't caught. Same-game parlays are re-priced on
   plain leg odds, which may differ slightly from the book's own correlated price.
+- "Live" can trail ESPN by up to about 15 seconds, because devices share one cached
+  answer. ESPN itself also trails the broadcast.
+- On a connection too slow to finish a request in 10 seconds, a screen won't update. Its
+  scores show their age, and it keeps trying.
 - If a re-price has no odds to work from (no leg prices and none on the void leg),
   History asks you for the payout instead of guessing.
 
