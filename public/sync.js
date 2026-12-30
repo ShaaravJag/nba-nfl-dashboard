@@ -1,14 +1,22 @@
 // Cross-device sync over Supabase's REST API. No client library: it is one
-// table, two verbs, and plain fetch keeps the app dependency-free.
+// table, three verbs, and plain fetch keeps the app dependency-free.
 //
 // localStorage stays the source of truth on each device. Sync is an overlay, so
 // the app keeps working unchanged when the project is paused or you are offline.
+//
+// Nothing is ever overwritten blindly. Each sync reads the server's copy,
+// combines it with this device's (see merge.js), and saves only if no other
+// device saved in between.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { merge, recordOf } from './merge.js';
 
+const BETS_KEY = 'bt.bets.v2';
+const PINS_KEY = 'bt.pins.v1';
 const CODE_KEY = 'bt.sync.code';
-const SEEN_KEY = 'bt.sync.seen';
+const RECORD_KEY = 'bt.sync.base';   // what the server had last time; see merge.js
 const TABLE = 'bet_sync';
 const PULL_MS = 10000;
+const TRIES = 5;
 
 const randomCode = () => {
   const bytes = new Uint8Array(12);
@@ -16,85 +24,175 @@ const randomCode = () => {
   return [...bytes].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 };
 
-export function createSync({ onRemote }) {
+function parsed(storage, key) {
+  try { return JSON.parse(storage.getItem(key)); } catch { return null; }
+}
+const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * This browser's saved bets and pins, and the record that goes with them. The
+ * record only counts if everything it describes could be read and it belongs to
+ * the current code; otherwise a bet that failed to load would look deleted.
+ */
+export function loadSaved(storage = localStorage) {
+  const bets = parsed(storage, BETS_KEY);
+  const pins = parsed(storage, PINS_KEY);
+  const record = parsed(storage, RECORD_KEY);
+  const readable = Array.isArray(bets);
+  const trusted = readable && isObject(pins) && isObject(record?.bets) && isObject(record?.pins)
+    && record.code === storage.getItem(CODE_KEY);
+  return { readable, bets: readable ? bets : [], pins: isObject(pins) ? pins : {}, record: trusted ? record : null };
+}
+
+/**
+ * getLocal() returns this tab's { bets, pins }; onMerge(bets, pins) replaces
+ * them. storage and request are there for the tests to swap out.
+ */
+export function createSync({ getLocal, onMerge, storage = localStorage, request = (...args) => fetch(...args) }) {
   const enabled = !!(SUPABASE_URL && SUPABASE_KEY);
-  let code = localStorage.getItem(CODE_KEY) || '';
-  let lastSeen = Number(localStorage.getItem(SEEN_KEY) || 0);
+  let ownCode = '';
   let status = enabled ? 'idle' : 'not configured';
   let pushTimer = null;
   let pullTimer = null;
+  let running = null;
+  let again = false;
 
-  if (enabled && !code) { code = randomCode(); localStorage.setItem(CODE_KEY, code); }
+  // What this tab last saw in storage, to tell its own changes from another tab's.
+  const atLoad = loadSaved(storage);
+  let seen = atLoad.readable ? recordOf(atLoad) : null;
 
-  const headers = () => ({
+  // Read every time: another tab may have paired this browser with a new code.
+  const currentCode = () => storage.getItem(CODE_KEY) || ownCode;
+  function setCurrentCode(next) {
+    ownCode = next;
+    try { storage.setItem(CODE_KEY, next); } catch { /* storage full: lasts until reload */ }
+  }
+  if (enabled && !currentCode()) setCurrentCode(randomCode());
+
+  // --- this browser ---
+
+  // Every tab shares one saved copy, so a tab folds its own changes into it
+  // instead of writing over what another tab added.
+  function takeLocal() {
+    const mine = getLocal();
+    const saved = loadSaved(storage);
+    if (!saved.readable) return { ...mine, record: null, tabBehind: false };
+    const m = merge(seen, saved, mine);
+    return { bets: m.bets, pins: m.pins, record: saved.record, tabBehind: m.remoteChanged };
+  }
+
+  // The record goes in last. If a save is cut off, the older record still fits:
+  // at worst a bet looks newly added, never deleted.
+  function store({ bets, pins }, record) {
+    const entries = [[BETS_KEY, bets], [PINS_KEY, pins], [RECORD_KEY, record]].map(([key, v]) => [key, v && JSON.stringify(v)]);
+    if (!entries.every(([key, value]) => storage.getItem(key) === value)) {
+      if (!record) storage.removeItem(RECORD_KEY);
+      try { for (const [key, value] of entries) if (value) storage.setItem(key, value); }
+      catch { return; }   // storage full: `seen` still describes what is in there
+    }
+    seen = recordOf({ bets, pins });
+  }
+
+  // --- the server ---
+
+  const headers = (extra) => ({
     apikey: SUPABASE_KEY,
     Authorization: `Bearer ${SUPABASE_KEY}`,
     'Content-Type': 'application/json',
+    ...extra,
   });
+  const rowUrl = (code, rest) => `${SUPABASE_URL}/rest/v1/${TABLE}?id=eq.${encodeURIComponent(code)}${rest}`;
 
-  const url = (suffix = '') => `${SUPABASE_URL}/rest/v1/${TABLE}${suffix}`;
+  async function read(code) {
+    const res = await request(rowUrl(code, '&select=payload,updated_at'), { headers: headers() });
+    if (!res.ok) throw new Error(`pull ${res.status}`);
+    return (await res.json())[0] || null;
+  }
 
-  async function pull() {
-    if (!enabled || !code) return;
+  /** False if another device saved, or created the row, since we read it. */
+  async function write(code, { bets, pins }, row) {
+    // Always later than the stamp it replaces, so no two saves share one, even
+    // in the same millisecond or from a device whose clock is behind.
+    const stamp = Math.max(Date.now(), row ? Date.parse(row.updated_at) + 1 : 0);
+    const fields = { payload: { bets, pins }, updated_at: new Date(stamp).toISOString() };
+    const res = row
+      ? await request(rowUrl(code, `&updated_at=eq.${encodeURIComponent(row.updated_at)}`), {
+        method: 'PATCH', headers: headers({ Prefer: 'return=representation' }), body: JSON.stringify(fields),
+      })
+      : await request(`${SUPABASE_URL}/rest/v1/${TABLE}`, {
+        method: 'POST', headers: headers({ Prefer: 'return=representation' }), body: JSON.stringify({ id: code, ...fields }),
+      });
+    if (!row && res.status === 409) return false;
+    if (!res.ok) throw new Error(`push ${res.status}`);
+    return (await res.json()).length > 0;
+  }
+
+  // --- one sync ---
+
+  /** True once this device and the server hold the same thing. */
+  async function attempt() {
+    const code = currentCode();
+    const row = await read(code);
+    if (currentCode() !== code) return false;
+
+    // No awaits from here to the save, so nothing can change underneath.
+    const local = takeLocal();
+    const remote = Array.isArray(row?.payload?.bets) ? { bets: row.payload.bets, pins: row.payload.pins || {} } : null;
+    const both = merge(remote && local.record, local, remote || { bets: [], pins: {} });
+    // The server's copy is taken in now, whether or not our own save goes through.
+    store(both, remote && { code, ...recordOf(remote) });
+    if (local.tabBehind || both.localChanged) onMerge(both.bets, both.pins);
+    if (!both.remoteChanged) return true;
+
+    if (!await write(code, both, row)) return false;
+    if (currentCode() === code) store(takeLocal(), { code, ...recordOf(both) });
+    return true;
+  }
+
+  async function round() {
     try {
-      const res = await fetch(`${url()}?id=eq.${encodeURIComponent(code)}&select=payload,updated_at`, { headers: headers() });
-      if (!res.ok) throw new Error(`pull ${res.status}`);
-      const rows = await res.json();
-      status = 'connected';
-      if (!rows.length) return;
-      const stamp = new Date(rows[0].updated_at).getTime();
-      if (stamp > lastSeen && Array.isArray(rows[0].payload?.bets)) {
-        lastSeen = stamp;
-        localStorage.setItem(SEEN_KEY, String(stamp));
-        // Rows written before pins existed have none; keep this device's then.
-        onRemote(rows[0].payload.bets, rows[0].payload.pins);
+      for (let i = 0; i < TRIES; i++) {
+        if (await attempt()) { status = 'connected'; return; }
       }
+      throw new Error('save refused');
     } catch (err) {
       status = `offline (${err.message})`;
     }
   }
 
-  async function pushNow(bets, pins) {
-    if (!enabled || !code) return;
-    try {
-      const res = await fetch(`${url()}?on_conflict=id`, {
-        method: 'POST',
-        headers: { ...headers(), Prefer: 'resolution=merge-duplicates,return=representation' },
-        body: JSON.stringify({ id: code, payload: { bets, pins }, updated_at: new Date().toISOString() }),
-      });
-      if (!res.ok) throw new Error(`push ${res.status}`);
-      const rows = await res.json();
-      // Remember our own write so the next pull does not echo it back.
-      if (rows[0]?.updated_at) {
-        lastSeen = new Date(rows[0].updated_at).getTime();
-        localStorage.setItem(SEEN_KEY, String(lastSeen));
-      }
-      status = 'connected';
-    } catch (err) {
-      status = `offline (${err.message})`;
-    }
+  // One sync at a time; a call that arrives during one runs another after it.
+  function now() {
+    if (!enabled) return Promise.resolve();
+    if (running) { again = true; return running; }
+    running = (async () => {
+      do { again = false; await round(); } while (again);
+    })().finally(() => { running = null; });
+    return running;
   }
 
   return {
+    now,
     start() {
       if (!enabled) return;
-      pull();
+      now();
       clearInterval(pullTimer);
-      pullTimer = setInterval(() => { if (!document.hidden) pull(); }, PULL_MS);
+      pullTimer = setInterval(() => { if (!document.hidden) now(); }, PULL_MS);
     },
-    // Debounced so a burst of edits is one write.
-    push(bets, pins = {}) {
+    /** Call after changing bets or pins: saves them here, then on the server. */
+    changed() {
+      const local = takeLocal();
+      store(local, local.record);
+      if (local.tabBehind) onMerge(local.bets, local.pins);
       if (!enabled) return;
+      // Debounced so a burst of edits is one write.
       clearTimeout(pushTimer);
-      pushTimer = setTimeout(() => pushNow(bets, pins), 600);
+      pushTimer = setTimeout(now, 600);
     },
+    // The record belongs to the old code, so pairing keeps the bets on both sides.
     setCode(next) {
-      code = next;
-      lastSeen = 0;
-      localStorage.setItem(CODE_KEY, next);
-      localStorage.setItem(SEEN_KEY, '0');
-      pull();
+      setCurrentCode(next);
+      return now();
     },
-    info() { return { configured: enabled, code, status }; },
+    info() { return { configured: enabled, code: currentCode(), status }; },
   };
 }

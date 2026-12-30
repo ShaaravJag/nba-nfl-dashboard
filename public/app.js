@@ -2,16 +2,15 @@ import {
   MARKETS, UNSUPPORTED, marketGroups, resolveMarket, evaluateLeg, betStatus,
   payoutFor, priceBet, formatOdds, combineOdds, legAlerts, sweatLine,
 } from './markets.js';
-import { createSync } from './sync.js';
+import { createSync, loadSaved } from './sync.js';
+import { markEdited } from './merge.js';
 import { IMPORT_PROMPT } from './import-prompt.js';
 import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './scores.js';
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
 
-const BETS_KEY = 'bt.bets.v2';
 const PREFS_KEY = 'bt.prefs.v1';
-const PINS_KEY = 'bt.pins.v1';
 const FX_KEY = 'bt.fantasyKey';   // unlocks /api/fantasy; per device, never synced
 const PIN_DAYS = 3;          // pinned games drop off after this, so finished ones don't pile up
 const BOOKS = ['FanDuel', 'DraftKings', 'BetMGM', 'Caesars', 'ESPN BET', 'Fanatics', 'Other'];
@@ -25,10 +24,11 @@ const money = (n) => (n == null ? '--' : `$${Number(n).toFixed(2)}`);
 // ---------------------------------------------------------------- state
 
 const prefs = load(PREFS_KEY, { sound: true, book: 'FanDuel' });
+const saved = loadSaved();
 
 const state = {
-  bets: load(BETS_KEY, []),
-  pins: freshPins(load(PINS_KEY, {})),
+  bets: saved.bets,
+  pins: freshPins(saved.pins),
   prefs,
   games: {},
   slate: null,
@@ -58,11 +58,11 @@ function newScores(sport = 'nba') {
   return { sport, today: null, date: null, week: null, seasonType: null, weekMeta: null, data: null, error: null };
 }
 
+// Preferences stay on this device. Bets and pins are saved by sync, which also
+// sends them on; pass push: false when only a preference changed.
 function persist({ push = true } = {}) {
-  save(BETS_KEY, state.bets);
   save(PREFS_KEY, state.prefs);
-  save(PINS_KEY, state.pins);
-  if (push) sync.push(state.bets, state.pins);
+  if (push) sync.changed();
 }
 
 // { "nba:401909868": pinnedAt }, minus anything older than PIN_DAYS.
@@ -74,10 +74,10 @@ function freshPins(pins) {
 // ---------------------------------------------------------------- sync
 
 const sync = createSync({
-  onRemote(bets, pins) {
+  getLocal: () => ({ bets: state.bets, pins: state.pins }),
+  onMerge(bets, pins) {
     state.bets = bets;
-    save(BETS_KEY, bets);
-    if (pins) { state.pins = freshPins(pins); save(PINS_KEY, state.pins); }
+    state.pins = freshPins(pins);
     render();
     toast('Synced from your other device');
   },
@@ -1176,6 +1176,7 @@ document.addEventListener('click', async (ev) => {
     const paid = Number(String(raw).replace(/[$,\s]/g, ''));
     if (!Number.isFinite(paid) || paid < 0) { toast('Enter an amount like 42.50'); return; }
     bet.result.payout = Math.round(paid * 100) / 100;
+    markEdited(bet);
     persist(); renderHistory();
     return;
   }
@@ -1255,9 +1256,11 @@ document.addEventListener('click', async (ev) => {
   }
 
   if (t.dataset.manual) {
-    const leg = state.bets.flatMap((b) => b.legs).find((l) => l.id === t.dataset.leg);
-    if (leg) {
+    const bet = state.bets.find((b) => b.legs.some((l) => l.id === t.dataset.leg));
+    if (bet) {
+      const leg = bet.legs.find((l) => l.id === t.dataset.leg);
       leg.manualStatus = leg.manualStatus === t.dataset.manual ? null : t.dataset.manual;
+      markEdited(bet);
       settleFinished(); persist(); renderLive();
     }
     return;

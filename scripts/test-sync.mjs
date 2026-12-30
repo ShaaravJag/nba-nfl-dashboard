@@ -1,0 +1,356 @@
+// Proves sync never loses a bet, with simulated devices and a simulated server.
+// Nothing here touches the network or a real sync row.
+import { merge, recordOf, markEdited, waitingCount } from '../public/merge.js';
+import { createSync, loadSaved } from '../public/sync.js';
+
+let failures = 0;
+function check(label, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok ? '' : `\n        expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`}`);
+}
+
+const bet = (id, over = {}) => ({ id, legs: [], ...over });
+const copy = (bets = [], pins = {}) => ({ bets, pins });
+const ids = (m) => m.bets.map((b) => b.id);
+const needs = (m) => [m.localChanged && 'device', m.remoteChanged && 'server'].filter(Boolean);
+
+console.log('\nMerge: added here, or deleted there?');
+{
+  const a = bet('a');
+  const known = recordOf(copy([a]));
+  const none = recordOf(copy());
+  const cases = [
+    ['on both: kept', known, [a], [a], ['a'], []],
+    ['on both but not in the record: kept', none, [a], [a], ['a'], []],
+    ['added here: kept and uploaded', none, [a], [], ['a'], ['server']],
+    ['deleted elsewhere: removed here', known, [a], [], [], ['device']],
+    ['added elsewhere: kept and shown', none, [], [a], ['a'], ['device']],
+    ['deleted here: removed from the server', known, [], [a], [], ['server']],
+    ['no record: everything from here is kept', null, [a], [], ['a'], ['server']],
+    ['no record: everything from the server is kept', null, [], [a], ['a'], ['device']],
+  ];
+  for (const [label, record, here, there, want, changed] of cases) {
+    const m = merge(record, copy(here), copy(there));
+    check(`bet ${label}`, [ids(m), needs(m)], [want, changed]);
+  }
+
+  const pin = { 'nba:1': 100 };
+  const pinned = recordOf(copy([], pin));
+  const pinCases = [
+    ['on both: kept', pinned, pin, pin, pin, []],
+    ['on both but not in the record: kept', none, pin, pin, pin, []],
+    ['added here: kept and uploaded', none, pin, {}, pin, ['server']],
+    ['removed elsewhere: removed here', pinned, pin, {}, {}, ['device']],
+    ['added elsewhere: kept and shown', none, {}, pin, pin, ['device']],
+    ['removed here: removed from the server', pinned, {}, pin, {}, ['server']],
+    ['no record: kept from here', null, pin, {}, pin, ['server']],
+    ['no record: kept from the server', null, {}, pin, pin, ['device']],
+  ];
+  for (const [label, record, here, there, want, changed] of pinCases) {
+    const m = merge(record, copy([], here), copy([], there));
+    check(`pin ${label}`, [m.pins, needs(m)], [want, changed]);
+  }
+
+  const both = merge(known, copy([a, bet('mine')]), copy([a, bet('theirs')]));
+  check('one new bet on each side: both kept, new ones on top', [ids(both), needs(both)], [['mine', 'a', 'theirs'], ['device', 'server']]);
+}
+
+console.log('\nMerge: which version of a bet wins');
+{
+  const auto = { status: 'won', payout: 40, at: 50 };
+  const pick = (here, there) => {
+    const m = merge(recordOf(copy([bet('a')])), copy([bet('a', here)]), copy([bet('a', there)]));
+    const b = m.bets[0];
+    return [b.editedAt ?? null, b.result?.payout ?? null, needs(m)];
+  };
+  check('later hand edit here wins', pick({ editedAt: 20 }, { editedAt: 10 }), [20, null, ['server']]);
+  check('later hand edit there wins', pick({ editedAt: 10 }, { editedAt: 20 }), [20, null, ['device']]);
+  check('hand edit here beats automatic settlement there',
+    pick({ editedAt: 10, result: { status: 'won', payout: 55, at: 60 } }, { result: auto }), [10, 55, ['server']]);
+  check('hand edit there beats automatic settlement here',
+    pick({ result: auto }, { editedAt: 10, result: { status: 'won', payout: 55, at: 60 } }), [10, 55, ['device']]);
+  check('settled here beats unsettled there', pick({ result: auto }, {}), [null, 40, ['server']]);
+  check('settled there beats unsettled here', pick({}, { result: auto }), [null, 40, ['device']]);
+  check('settled on both: the server\'s copy, with nothing to upload',
+    pick({ result: { ...auto, at: 99, payout: 41 } }, { result: auto }), [null, 40, ['device']]);
+  check('same bet, fields in another order: nothing to do',
+    needs(merge(null, copy([{ id: 'a', stake: 5, legs: [] }]), copy([{ legs: [], stake: 5, id: 'a' }]))), []);
+
+  const gone = merge(recordOf(copy([bet('a')])), copy([]), copy([bet('a', { editedAt: 999 })]));
+  check('deleting beats an edit made elsewhere', [ids(gone), needs(gone)], [[], ['server']]);
+}
+
+console.log('\nMerge: saved data and waiting changes');
+{
+  const old = merge(null, copy([bet('a')]), { bets: [bet('b')] });
+  check('a server copy from before pins existed', [ids(old), old.pins], [['a', 'b'], {}]);
+  const record = recordOf(copy([bet('a'), bet('b')], { 'nba:1': 1 }));
+  check('nothing waiting', waitingCount(record, copy([bet('a'), bet('b')], { 'nba:1': 1 })), 0);
+  check('an add, a delete, an edit and an unpin are four',
+    waitingCount(record, copy([bet('a', { editedAt: 5 }), bet('c')])), 4);
+  check('never synced: everything is waiting', waitingCount(null, copy([bet('a')], { 'nba:1': 1 })), 2);
+}
+
+// --- simulated devices and server ---------------------------------------------
+
+// Timers run only when a test says so, and nothing may reach the network.
+const timers = new Map();
+let timerId = 0;
+globalThis.setTimeout = (fn) => { timers.set(++timerId, fn); return timerId; };
+globalThis.clearTimeout = (id) => { timers.delete(id); };
+globalThis.setInterval = () => 0;
+globalThis.clearInterval = () => {};
+globalThis.document = { hidden: false };
+globalThis.fetch = () => { throw new Error('a test tried to reach the network'); };
+
+// The database may hand fields back in another order, so this one always does.
+const reorder = (v) => (Array.isArray(v) ? v.map(reorder)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().reverse().map((k) => [k, reorder(v[k])])) : v);
+
+function newServer() {
+  const server = { rows: new Map(), writes: 0, refused: 0 };
+  server.handle = async (url, { method = 'GET', body } = {}) => {
+    const q = new URL(url).searchParams;
+    const reply = (status, data) => ({ ok: status < 300, status, json: async () => structuredClone(data) });
+    const id = q.get('id')?.replace(/^eq\./, '');
+    if (method === 'GET') return reply(200, server.rows.has(id) ? [reorder(server.rows.get(id))] : []);
+    const row = JSON.parse(body);
+    if (method === 'POST') {
+      if (server.rows.has(row.id)) { server.refused++; return reply(409, {}); }
+      server.rows.set(row.id, row);
+      server.writes++;
+      return reply(201, [row]);
+    }
+    const stored = server.rows.get(id);
+    const expected = q.get('updated_at')?.replace(/^eq\./, '');
+    if (!stored || expected !== stored.updated_at) { server.refused++; return reply(200, []); }
+    Object.assign(stored, row);
+    server.writes++;
+    return reply(200, [stored]);
+  };
+  server.bets = (code = 'code') => (server.rows.get(code)?.payload.bets || []).map((b) => b.id).sort();
+  return server;
+}
+
+function newStorage(entries = {}) {
+  const map = new Map(Object.entries(entries));
+  return {
+    map,
+    full: false,
+    getItem(k) { return map.has(k) ? map.get(k) : null; },
+    setItem(k, v) { if (this.full === true || this.full === k) throw new Error('QuotaExceededError'); map.set(k, String(v)); },
+    removeItem(k) { map.delete(k); },
+  };
+}
+
+/** One open tab. Devices have their own storage; tabs in one browser share it. */
+function openTab(server, storage = newStorage({ 'bt.sync.code': 'code' }), { clockOff = 0 } = {}) {
+  const tab = { storage, online: true, ...loadSaved(storage) };
+  tab.sync = createSync({
+    storage,
+    getLocal: () => ({ bets: tab.bets, pins: tab.pins }),
+    onMerge: (bets, pins) => { tab.bets = bets; tab.pins = pins; },
+    async request(url, options = {}) {
+      if (!tab.online) throw new Error('Failed to fetch');
+      const body = options.body && JSON.parse(options.body);
+      if (body?.updated_at) body.updated_at = new Date(Date.parse(body.updated_at) + clockOff).toISOString();
+      const res = await server.handle(url, { ...options, body: body && JSON.stringify(body) });
+      if (!tab.online) throw new Error('Failed to fetch');
+      return res;
+    },
+  });
+  tab.change = (fn) => { fn(tab); tab.sync.changed(); };
+  tab.add = (id, over) => tab.change((t) => t.bets.unshift(bet(id, over)));
+  tab.remove = (id) => tab.change((t) => { t.bets = t.bets.filter((b) => b.id !== id); });
+  tab.ids = () => tab.bets.map((b) => b.id).sort();
+  tab.saved = () => loadSaved(storage).bets.map((b) => b.id).sort();
+  return tab;
+}
+
+const pair = (options) => {
+  const server = newServer();
+  return { server, a: openTab(server), b: openTab(server, undefined, options) };
+};
+const syncAll = async (...tabs) => { timers.clear(); for (const t of [...tabs, ...tabs]) await t.sync.now(); };
+
+console.log('\nSync: two devices');
+{
+  const { server, a, b } = pair();
+  a.add('laptop'); b.add('phone');
+  await syncAll(a, b);
+  check('both add a bet before syncing: both keep both', [a.ids(), b.ids(), server.bets()], Array(3).fill(['laptop', 'phone']));
+}
+{
+  // The clock is stopped, so every save here falls in the same millisecond.
+  const realNow = Date.now;
+  const frozen = realNow();
+  Date.now = () => frozen;
+  const { server, a, b } = pair();
+  a.add('first'); await syncAll(a, b);
+  a.add('laptop'); b.add('phone');
+  await Promise.all([a.sync.now(), b.sync.now()]);
+  Date.now = realNow;
+  check('saving at the same moment: the second save is refused, then retried', server.refused > 0, true);
+  await syncAll(a, b);
+  check('...and nothing is lost', [a.ids(), b.ids(), server.bets()], Array(3).fill(['first', 'laptop', 'phone']));
+}
+{
+  const { server, a, b } = pair();
+  a.add('laptop'); b.add('phone');
+  await Promise.all([a.sync.now(), b.sync.now()]);
+  check('both create the row at once: one is refused and retries straight away',
+    [server.refused, a.sync.info().status, b.sync.info().status, server.bets()], [1, 'connected', 'connected', ['laptop', 'phone']]);
+  await syncAll(a, b);
+  check('...and nothing is lost', [a.ids(), b.ids(), server.bets()], Array(3).fill(['laptop', 'phone']));
+}
+{
+  const { server, a, b } = pair();
+  a.add('keep'); a.add('gone'); await syncAll(a, b);
+  a.remove('gone'); await syncAll(a, b);
+  for (let i = 0; i < 10; i++) await syncAll(a, b);
+  check('a deleted bet goes everywhere and stays gone', [a.ids(), b.ids(), server.bets()], Array(3).fill(['keep']));
+}
+{
+  const { server, a, b } = pair();
+  a.add('gone'); await syncAll(a, b);
+  b.online = false;
+  b.change((t) => markEdited(t.bets[0]));
+  a.remove('gone'); await syncAll(a, b);
+  b.online = true;
+  for (let i = 0; i < 10; i++) await syncAll(b, a);
+  check('...even if another device changed it while offline', [a.ids(), b.ids(), server.bets()], [[], [], []]);
+}
+{
+  const { server, a, b } = pair({ clockOff: 3600e3 });
+  b.add('phone'); await syncAll(b, a);
+  a.add('laptop'); await syncAll(a, b);
+  check('one clock an hour fast: adds still reach both', [a.ids(), b.ids()], Array(2).fill(['laptop', 'phone']));
+  a.remove('phone'); await syncAll(a, b);
+  check('...and so do deletes', [a.ids(), b.ids(), server.bets()], Array(3).fill(['laptop']));
+}
+{
+  const { a, b } = pair();
+  a.change((t) => { t.pins['nba:1'] = 1; }); b.change((t) => { t.pins['nfl:2'] = 2; });
+  await syncAll(a, b);
+  check('pins from both devices are kept', [Object.keys(a.pins).sort(), Object.keys(b.pins).sort()], Array(2).fill(['nba:1', 'nfl:2']));
+  b.change((t) => { delete t.pins['nba:1']; });
+  for (let i = 0; i < 10; i++) await syncAll(a, b);
+  check('unpinning reaches both', [Object.keys(a.pins), Object.keys(b.pins)], [['nfl:2'], ['nfl:2']]);
+}
+{
+  const { server, a, b } = pair();
+  a.add('x', { stake: 5, legs: [{ id: 'l', line: 9.5 }], result: { status: 'won', at: 5, payout: 9 } });
+  a.change((t) => { t.pins['nba:1'] = 1; });
+  await syncAll(a, b);
+  const before = server.writes;
+  for (let i = 0; i < 10; i++) await syncAll(a, b);
+  check('nothing changed: no more saves', server.writes - before, 0);
+}
+{
+  const { server, a } = pair();
+  await syncAll(a);
+  check('a new device with nothing on it creates no row', [server.rows.size, a.sync.info().status], [0, 'connected']);
+}
+{
+  const server = newServer();
+  const old = [{ id: 'old', stake: 10, legs: [{ id: 'l', manualStatus: 'won' }] }];
+  server.rows.set('code', { id: 'code', payload: { bets: old, pins: { 'nba:1': 1 } }, updated_at: '2026-12-01T00:00:00.123456+00:00' });
+  const a = openTab(server, newStorage({ 'bt.sync.code': 'code', 'bt.sync.seen': '1', 'bt.bets.v2': JSON.stringify(old), 'bt.pins.v1': '{"nba:1":1}' }));
+  await syncAll(a);
+  check('data saved by the old version loads as it was', [a.bets, a.pins, server.writes], [old, { 'nba:1': 1 }, 0]);
+  a.add('new'); await syncAll(a);
+  check('...and can be added to', server.bets(), ['new', 'old']);
+}
+{
+  const { server, a, b } = pair();
+  a.add('x'); await syncAll(a, b);
+  server.rows.clear();
+  await syncAll(a, b);
+  check('the server\'s row disappears: the bets are uploaded again', [a.ids(), b.ids(), server.bets()], Array(3).fill(['x']));
+}
+
+console.log('\nSync: changing the code');
+{
+  const server = newServer();
+  const a = openTab(server);
+  const b = openTab(server, newStorage({ 'bt.sync.code': 'other' }));
+  a.add('laptop'); b.add('phone'); await syncAll(a, b);
+  b.sync.setCode('code'); await syncAll(b, a);
+  check('pairing keeps the bets from both devices', [a.ids(), b.ids(), server.bets()], Array(3).fill(['laptop', 'phone']));
+}
+{
+  const server = newServer();
+  const storage = newStorage({ 'bt.sync.code': 'other' });
+  const a = openTab(server), b = openTab(server, storage), oldTab = openTab(server, storage);
+  a.add('laptop'); b.add('phone'); await syncAll(a, b, oldTab);
+  b.sync.setCode('code'); await syncAll(b, oldTab, a);
+  check('another open tab follows the new code', [a.ids(), b.ids(), oldTab.ids(), oldTab.sync.info().code], [...Array(3).fill(['laptop', 'phone']), 'code']);
+}
+
+console.log('\nSync: two tabs in one browser');
+{
+  const server = newServer();
+  const storage = newStorage({ 'bt.sync.code': 'code' });
+  const one = openTab(server, storage), two = openTab(server, storage);
+  one.add('x'); await syncAll(one);
+  two.change((t) => { t.pins['nba:1'] = 1; });
+  check('a bet added in one tab survives the other saving', two.saved(), ['x']);
+  const reloaded = openTab(server, storage);
+  await syncAll(reloaded);
+  check('...and a reload', [reloaded.ids(), server.bets()], [['x'], ['x']]);
+}
+{
+  const server = newServer();
+  const storage = newStorage({ 'bt.sync.code': 'code' });
+  const one = openTab(server, storage), two = openTab(server, storage);
+  one.online = two.online = false;
+  one.add('x'); two.add('y');
+  const reloaded = openTab(server, storage);
+  await syncAll(reloaded);
+  check('both tabs add a bet offline: both are uploaded later', server.bets(), ['x', 'y']);
+  one.online = two.online = true;
+  one.remove('x'); await syncAll(one, two, reloaded);
+  check('a bet deleted in one tab goes from the other', [two.ids(), reloaded.ids(), server.bets()], Array(3).fill(['y']));
+}
+
+console.log('\nSync: storage that fails');
+{
+  const { server, a, b } = pair();
+  a.add('x'); await syncAll(a, b);
+  a.storage.full = true;
+  a.add('y'); await syncAll(a, b);
+  check('storage full: the new bet still reaches the other device', [a.ids(), b.ids(), server.bets()], Array(3).fill(['x', 'y']));
+  a.storage.full = false;
+  const reloaded = openTab(server, a.storage);
+  await syncAll(reloaded, b);
+  check('...and after a reload nothing looks deleted', [reloaded.ids(), b.ids(), server.bets()], Array(3).fill(['x', 'y']));
+}
+for (const key of ['bt.pins.v1', 'bt.sync.base']) {
+  const { server, a, b } = pair();
+  a.add('x'); a.add('gone'); await syncAll(a, b);
+  b.add('phone'); b.remove('gone'); await syncAll(b);
+  a.storage.full = key;
+  a.add('laptop'); await syncAll(a);
+  a.storage.full = false;
+  const reloaded = openTab(server, a.storage);
+  await syncAll(reloaded, b);
+  check(`a save cut off at ${key}: every bet is kept`, [reloaded.ids(), b.ids(), server.bets()], Array(3).fill(['laptop', 'phone', 'x']));
+}
+{
+  const { server, a, b } = pair();
+  a.add('x'); a.add('y'); await syncAll(a, b);
+  for (const [label, damage] of [
+    ['unreadable', (m) => m.set('bt.bets.v2', '[{"id":"x"')],
+    ['missing', (m) => m.delete('bt.bets.v2')],
+    ['not a list', (m) => m.set('bt.bets.v2', '{}')],
+  ]) {
+    damage(a.storage.map);
+    const reloaded = openTab(server, a.storage);
+    await syncAll(reloaded, b);
+    check(`saved bets ${label}: nothing is deleted anywhere`, [reloaded.ids(), b.ids(), server.bets()], Array(3).fill(['x', 'y']));
+  }
+}
+
+console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
+process.exit(failures === 0 ? 0 : 1);
