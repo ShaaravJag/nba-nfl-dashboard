@@ -16,6 +16,7 @@ const CODE_KEY = 'bt.sync.code';
 const RECORD_KEY = 'bt.sync.base';   // what the server had last time; see merge.js
 const TABLE = 'bet_sync';
 const PULL_MS = 10000;
+const LIMIT_MS = 10000;   // give up on a request, so a stuck one can't block the next sync
 const TRIES = 5;
 
 const randomCode = () => {
@@ -95,16 +96,15 @@ export function createSync({ getLocal, onMerge, storage = localStorage, request 
 
   // --- the server ---
 
-  const headers = (extra) => ({
-    apikey: SUPABASE_KEY,
-    Authorization: `Bearer ${SUPABASE_KEY}`,
-    'Content-Type': 'application/json',
-    ...extra,
+  const send = (url, { headers, ...options } = {}) => request(url, {
+    ...options,
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json', ...headers },
+    signal: AbortSignal.timeout(LIMIT_MS),
   });
   const rowUrl = (code, rest) => `${SUPABASE_URL}/rest/v1/${TABLE}?id=eq.${encodeURIComponent(code)}${rest}`;
 
   async function read(code) {
-    const res = await request(rowUrl(code, '&select=payload,updated_at'), { headers: headers() });
+    const res = await send(rowUrl(code, '&select=payload,updated_at'));
     if (!res.ok) throw new Error(`pull ${res.status}`);
     return (await res.json())[0] || null;
   }
@@ -116,11 +116,11 @@ export function createSync({ getLocal, onMerge, storage = localStorage, request 
     const stamp = Math.max(Date.now(), row ? Date.parse(row.updated_at) + 1 : 0);
     const fields = { payload: { bets, pins }, updated_at: new Date(stamp).toISOString() };
     const res = row
-      ? await request(rowUrl(code, `&updated_at=eq.${encodeURIComponent(row.updated_at)}`), {
-        method: 'PATCH', headers: headers({ Prefer: 'return=representation' }), body: JSON.stringify(fields),
+      ? await send(rowUrl(code, `&updated_at=eq.${encodeURIComponent(row.updated_at)}`), {
+        method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(fields),
       })
-      : await request(`${SUPABASE_URL}/rest/v1/${TABLE}`, {
-        method: 'POST', headers: headers({ Prefer: 'return=representation' }), body: JSON.stringify({ id: code, ...fields }),
+      : await send(`${SUPABASE_URL}/rest/v1/${TABLE}`, {
+        method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ id: code, ...fields }),
       });
     if (!row && res.status === 409) return false;
     if (!res.ok) throw new Error(`push ${res.status}`);

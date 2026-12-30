@@ -1411,11 +1411,11 @@ document.addEventListener('keydown', (ev) => {
 });
 
 // Back online: catch up straight away rather than at the next timer.
-window.addEventListener('online', () => { viewFails = 0; poll(); scheduleNextPoll(); startView(); });
+window.addEventListener('online', () => { viewFails = 0; sync.now(); poll(); scheduleNextPoll(); startView(); });
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { clearTimeout(viewTimer); return; }
-  poll(); scheduleNextPoll(); startView();
+  sync.now(); poll(); scheduleNextPoll(); startView();
 });
 
 // ---------------------------------------------------------------- boot

@@ -99,10 +99,20 @@ const timers = new Map();
 let timerId = 0;
 globalThis.setTimeout = (fn) => { timers.set(++timerId, fn); return timerId; };
 globalThis.clearTimeout = (id) => { timers.delete(id); };
-globalThis.setInterval = () => 0;
+const intervals = [];
+globalThis.setInterval = (fn, ms) => intervals.push({ fn, ms });
 globalThis.clearInterval = () => {};
 globalThis.document = { hidden: false };
 globalThis.fetch = () => { throw new Error('a test tried to reach the network'); };
+
+// Request time limits run out only when a test says so.
+const limits = [];
+AbortSignal.timeout = (ms) => {
+  const c = new AbortController();
+  limits.push({ ms, expire: () => c.abort(new Error('timed out')) });
+  return c.signal;
+};
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 
 // The database may hand fields back in another order, so this one always does.
 const reorder = (v) => (Array.isArray(v) ? v.map(reorder)
@@ -153,6 +163,7 @@ function openTab(server, storage = newStorage({ 'bt.sync.code': 'code' }), { clo
     onMerge: (bets, pins) => { tab.bets = bets; tab.pins = pins; },
     async request(url, options = {}) {
       if (!tab.online) throw new Error('Failed to fetch');
+      if (tab.stuck) return new Promise((_, reject) => options.signal?.addEventListener('abort', () => reject(options.signal.reason)));
       const body = options.body && JSON.parse(options.body);
       if (body?.updated_at) body.updated_at = new Date(Date.parse(body.updated_at) + clockOff).toISOString();
       const res = await server.handle(url, { ...options, body: body && JSON.stringify(body) });
@@ -268,6 +279,43 @@ console.log('\nSync: two devices');
   server.rows.clear();
   await syncAll(a, b);
   check('the server\'s row disappears: the bets are uploaded again', [a.ids(), b.ids(), server.bets()], Array(3).fill(['x']));
+}
+
+console.log('\nSync: offline and back');
+{
+  const { server, a, b } = pair();
+  a.sync.start(); await settle();
+  const tick = intervals.at(-1);
+  a.online = false;
+  a.add('laptop');
+  for (const fn of [...timers.values()]) await fn();
+  check('offline: the bet is saved here and the server hasn\'t seen it', [a.saved(), server.bets()], [['laptop'], []]);
+  b.add('phone'); await syncAll(b);
+  a.online = true;
+  tick.fn(); await settle();
+  check('back online: it uploads at the next 10-second check, with no edit', [tick.ms, server.bets()], [10000, ['laptop', 'phone']]);
+  await syncAll(b);
+  check('...even though another device saved meanwhile', [a.ids(), b.ids()], Array(2).fill(['laptop', 'phone']));
+}
+{
+  const { server, a } = pair();
+  a.online = false;
+  a.add('laptop'); await a.sync.now();
+  const reopened = openTab(server, a.storage);
+  reopened.sync.start(); await settle();
+  check('closed while offline: it uploads when the app is next opened', server.bets(), ['laptop']);
+}
+{
+  const { server, a } = pair();
+  a.add('x');
+  a.stuck = true;
+  const first = a.sync.now(); await settle();
+  a.stuck = false;
+  a.sync.now();
+  check('a request that never answers has a time limit', limits.at(-1)?.ms, 10000);
+  limits.at(-1)?.expire();
+  await Promise.race([first, settle()]);
+  check('...and later syncs still run', [server.bets(), a.sync.info().status], [['x'], 'connected']);
 }
 
 console.log('\nSync: changing the code');

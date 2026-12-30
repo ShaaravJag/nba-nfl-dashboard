@@ -58,12 +58,12 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ## Phase 2: Every way a bet can change
 
-- [ ] **Task 4: Offline changes upload by themselves**
+- [x] **Task 4: Offline changes upload by themselves**
   - Acceptance:
-    - [ ] A bet added offline uploads within 10 seconds of reconnecting, or when the app is next
+    - [x] A bet added offline uploads within 10 seconds of reconnecting, or when the app is next
           opened, with no further edit
-    - [ ] The same holds when another device saved in the meantime
-    - [ ] A request that never answers doesn't stop later syncs
+    - [x] The same holds when another device saved in the meantime
+    - [x] A request that never answers doesn't stop later syncs
   - Verify: `node scripts/test-sync.mjs`
   - Depends on: 3
   - Files: `public/sync.js`, `public/app.js`, `scripts/test-sync.mjs`
