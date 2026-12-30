@@ -1540,5 +1540,5 @@ document.addEventListener('visibilitychange', () => {
 
 route();
 sync.start();
+await (slateLoad || loadSlate());   // on Add, route() has already asked for it
 betLoop.start();
-if (state.tab !== 'add') loadSlate();   // on Add, route() has already asked for it
