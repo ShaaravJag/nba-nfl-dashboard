@@ -619,7 +619,7 @@ function beep(up) {
 // ---------------------------------------------------------------- render
 
 function render() {
-  $('#view').classList.toggle('wide', state.tab === 'game' && wideMQ.matches);
+  $('#view').classList.toggle('wide', WIDE.includes(state.tab) && wideMQ.matches);
   // A box score and the fantasy view live under Games.
   const tab = state.tab === 'game' || state.tab === 'fantasy' ? 'games' : state.tab;
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
@@ -1302,7 +1302,8 @@ const firstSide = () => (state.prefs.gameTab === 'box' ? 'away' : 'feed');
 
 // Wide screens show the feed beside the box score instead of as a tab.
 const wideMQ = window.matchMedia('(min-width: 1024px)');
-wideMQ.addEventListener('change', () => { if (state.tab === 'game') renderBox(); });
+const WIDE = ['home', 'games', 'game'];   // screens that use a laptop's full width
+wideMQ.addEventListener('change', () => { if (WIDE.includes(state.tab)) render(); });
 
 // Whatever is scrolling shows its scrollbar at full strength for a moment.
 document.addEventListener('scroll', (ev) => {

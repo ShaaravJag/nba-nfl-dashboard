@@ -115,13 +115,13 @@ isn't listed each time.
   - Files: `public/ui.js`, `public/app.js`
   - Size: S
 
-- [ ] **Task 8: The wide layout**
+- [x] **Task 8: The wide layout**
   - Acceptance:
-    - [ ] From 1024 pixels, Home and Games show five tiles per row, and no team name is cut off at
+    - [x] From 1024 pixels, Home and Games show five tiles per row, and no team name is cut off at
           1024, 1280 or 1440
-    - [ ] The buttons at the top of Games keep today's width, and don't move when you switch to
+    - [x] The buttons at the top of Games keep today's width, and don't move when you switch to
           Fantasy
-    - [ ] Below 1024 pixels, and on every other screen, nothing changes
+    - [x] Below 1024 pixels, and on every other screen, nothing changes
   - Verify: by hand at 390, 768, 1024, 1280 and 1440 pixels wide
   - Depends on: 4
   - Files: `public/app.js`, `public/styles.css`
@@ -129,9 +129,9 @@ isn't listed each time.
 
 ### Checkpoint B: bets and layout
 
-- [ ] Every suite passes
-- [ ] By hand: with both sports live and bets open, nothing flickers, jumps or is announced twice
-- [ ] By hand: 27 December's 21 games fit on a 1440 × 900 window with the bets strip showing
+- [x] Every suite passes
+- [x] By hand: with both sports live and bets open, nothing flickers, jumps or is announced twice
+- [x] By hand: 27 December's 21 games fit on a 1440 × 900 window with the bets strip showing
 
 ## Phase 3: Finish
 

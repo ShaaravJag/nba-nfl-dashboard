@@ -78,8 +78,8 @@ main#view {
   padding-bottom: 16px;
 }
 /* The view spans the window so its scrollbar sits on the window edge; the
-   content stays a centred 692px column (1212px on a wide box score) by way of
-   padding instead of max-width. */
+   content stays a centred 692px column (1212px on Home, Games and a wide box
+   score) by way of padding instead of max-width. */
 main#view.wrap { max-width: none; margin: 0; padding-inline: max(14px, calc((100% - 692px) / 2)); }
 
 /* ---------- scrollbars ---------- */
@@ -359,6 +359,9 @@ textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, SFMon
 
 .games-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 @media (min-width: 600px) { .games-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.wide .games-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* The buttons stay where they are on Fantasy, which isn't wide. */
+.wide .games-top { max-width: 692px; margin-inline: auto; }
 .gtile {
   position: relative; display: flex; flex-direction: column; gap: 8px; text-align: left;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px;
