@@ -1302,7 +1302,7 @@ document.addEventListener('click', async (ev) => {
     toast('Bets copied to clipboard'); return;
   }
   if (t.id === 'btn-clear') {
-    if (confirm('Delete every bet on this device?')) { state.bets = []; persist(); render(); }
+    if (confirm('Delete every bet? This also clears your paired devices.')) { state.bets = []; persist(); render(); }
     return;
   }
 });

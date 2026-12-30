@@ -81,13 +81,13 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `public/merge.js`, `public/app.js`, `scripts/test-sync.mjs`
   - Size: S
 
-- [ ] **Task 6: Pairing and Clear all**
+- [x] **Task 6: Pairing and Clear all**
   - Pairing went in with Task 2, because an old record would have deleted bets under a new code.
     What's left is Clear all.
   - Acceptance:
-    - [ ] Pairing two devices that each have bets keeps all of them on both
-    - [ ] Clear all removes every synced bet from both devices
-    - [ ] Its confirmation says it clears your paired devices too
+    - [x] Pairing two devices that each have bets keeps all of them on both
+    - [x] Clear all removes every synced bet from both devices
+    - [x] Its confirmation says it clears your paired devices too
   - Verify: `node scripts/test-sync.mjs`; read the message in the app
   - Depends on: 3
   - Files: `public/sync.js`, `public/app.js`, `scripts/test-sync.mjs`
@@ -95,8 +95,8 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ### Checkpoint B
 
-- [ ] Every suite passes
-- [ ] All 13 automated sync criteria in the spec have a passing test
+- [x] Every suite passes
+- [x] All 13 automated sync criteria in the spec have a passing test
 
 ## Phase 3: What you see
 

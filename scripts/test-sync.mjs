@@ -368,6 +368,18 @@ console.log('\nSync: changing the code');
   check('another open tab follows the new code', [a.ids(), b.ids(), oldTab.ids(), oldTab.sync.info().code], [...Array(3).fill(['laptop', 'phone']), 'code']);
 }
 
+console.log('\nSync: Clear all');
+{
+  const { server, a, b } = pair();
+  a.add('x'); b.add('y'); await syncAll(a, b);
+  b.online = false; b.add('unsynced');
+  a.change((t) => { t.bets = []; }); await syncAll(a);
+  check('clears the server', server.bets(), []);
+  b.online = true;
+  for (let i = 0; i < 10; i++) await syncAll(b, a);
+  check('every synced bet goes from both devices; one it never knew about stays', [a.ids(), b.ids(), server.bets()], Array(3).fill(['unsynced']));
+}
+
 console.log('\nSync: two tabs in one browser');
 {
   const server = newServer();
