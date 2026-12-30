@@ -78,12 +78,12 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
     (stamp)
   - Size: M
 
-- [ ] **Task 6: Live shows the last scores**
+- [x] **Task 6: Live shows the last scores**
   - Acceptance:
-    - [ ] Reopening shows each open bet's last scores with their real age, then updates them
-    - [ ] If one game can't be loaded, its saved score stays on screen but settles nothing
-    - [ ] Reopening after a leg hits doesn't flash or beep. A hit while it's open still does
-    - [ ] Saved scores that can't be drawn are deleted, and the app still opens
+    - [x] Reopening shows each open bet's last scores with their real age, then updates them
+    - [x] If one game can't be loaded, its saved score stays on screen but settles nothing
+    - [x] Reopening after a leg hits doesn't flash or beep. A hit while it's open still does
+    - [x] Saved scores that can't be drawn are deleted, and the app still opens
   - Verify: `node scripts/test-start.mjs`; by hand, reopening partway through a game
   - Depends on: 5
   - Files: `public/app.js`, `public/saved.js`, `scripts/test-start.mjs`, `public/index.html`,

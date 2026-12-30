@@ -10,6 +10,7 @@ import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
 import { createRequests, createLoop, labelFor, isOld, refreshMessage } from './fresh.js';
+import { createSaved, makingRoom } from './saved.js';
 
 // Every file has loaded, so versions can switch again; see index.html and sw.js.
 window.appRunning = true;
@@ -28,6 +29,9 @@ const money = (n) => (n == null ? '--' : `$${Number(n).toFixed(2)}`);
 
 // ---------------------------------------------------------------- state
 
+const storage = makingRoom();       // saved scores give way if a bet needs the space
+const lastScores = createSaved();   // what was on screen last time; see saved.js
+
 const prefs = load(PREFS_KEY, { sound: true, book: 'FanDuel' });
 const saved = loadSaved();
 
@@ -35,8 +39,7 @@ const state = {
   bets: saved.bets,
   pins: freshPins(saved.pins),
   prefs,
-  games: {},
-  gameAt: {},         // event id -> when that game last arrived
+  ...lastScores.games(),   // games, by event id, and gameAt: when each last arrived
   gameFailed: new Set(),   // event ids the last update couldn't load
   slate: null,        // today's games and players, for the Add tab
   slateStatus: '',    // 'loading' or 'failed' while the list isn't the latest
@@ -56,7 +59,7 @@ function load(key, fallback) {
   catch { return fallback; }
 }
 function save(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ }
+  try { storage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ }
 }
 function newDraft(book = 'FanDuel') { return { book, stake: '', odds: '', payout: '', legs: [] }; }
 function newPicker() { return { query: '', pick: null, market: null, line: '', side: 'over', odds: '', teamAbbr: null }; }
@@ -93,6 +96,7 @@ const sync = createSync({
     toast('Synced from your other device');
   },
   onStatus() { if (state.tab === 'settings') updateSettings(); },
+  storage,
 });
 
 // ---------------------------------------------------------------- data
@@ -158,10 +162,15 @@ async function poll() {
     if (!data) return null;
     Object.assign(state.games, data.games);
     // A game that failed is only listed in data.errors, so it keeps its old time.
-    for (const id of Object.keys(data.games)) state.gameAt[id] = Date.now();
+    const ids = Object.keys(data.games);
+    for (const id of ids) state.gameAt[id] = Date.now();
     state.gameFailed = new Set(data.errors.map((e) => e.id));
+    // What changed while the app was closed is old news, so it isn't animated.
+    const catchingUp = ids.some(lastScores.isOnlySaved);
+    lastScores.arrived(ids);
     settleFinished();
-    if (state.tab === 'live') renderLive();
+    keepGames();
+    if (state.tab === 'live') renderLive({ still: catchingUp });
     return !data.errors.length;
   } catch (err) {
     console.warn('poll failed', err);
@@ -169,6 +178,30 @@ async function poll() {
     if (state.tab === 'live') renderLive();
     return false;
   }
+}
+
+/** Keeps the scores of open bets for the next time the app opens. */
+function keepGames() {
+  const ids = [...openLegCounts().keys()].filter((id) => state.games[id]);
+  const pick = (from) => Object.fromEntries(ids.map((id) => [id, from[id]]));
+  lastScores.keepGames(pick(state.games), pick(state.gameAt));
+}
+
+/**
+ * Saved scores can be from an older version of the app. If they're what stops a
+ * screen being drawn, forget them all and draw it without.
+ */
+function safely(draw) {
+  return (...args) => {
+    try { draw(...args); } catch (err) {
+      const ids = Object.keys(state.games).filter(lastScores.isOnlySaved);
+      if (!ids.length) throw err;
+      console.warn('saved scores dropped', err);
+      for (const id of ids) { delete state.games[id]; delete state.gameAt[id]; }
+      lastScores.forget();
+      draw(...args);
+    }
+  };
 }
 
 // Poll fast while something is live and we are on screen, slowly in the
@@ -416,13 +449,14 @@ new MutationObserver(checkAge).observe($('#view'), { childList: true });
 
 /** Freeze a bet's outcome once every game involved has ended. */
 function settleFinished() {
+  const games = lastScores.settleable(state.games);
   let changed = false;
   for (const bet of state.bets) {
     if (bet.result) continue;
-    const results = bet.legs.map((leg) => evaluateLeg(leg, state.games));
+    const results = bet.legs.map((leg) => evaluateLeg(leg, games));
     const allDone = bet.legs.every((leg, i) => {
       if (leg.manualStatus || leg.market === UNSUPPORTED) return !!leg.manualStatus;
-      const g = state.games[leg.eventId];
+      const g = games[leg.eventId];
       return g && (g.state === 'post' || ['won', 'lost', 'push', 'void'].includes(results[i].status));
     });
     const status = betStatus(results);
@@ -580,7 +614,8 @@ function legHtml(leg, res) {
     if (['hit', 'won'].includes(res.status)) { flash = ' flash'; beep(true); }
     else if (['bust', 'lost'].includes(res.status)) { flash = ' flash-bad'; beep(false); }
   }
-  state.legStatus[leg.id] = res.status;
+  // A saved status isn't remembered, so what the first real answer changes stays quiet.
+  if (!lastScores.isOnlySaved(leg.eventId)) state.legStatus[leg.id] = res.status;
 
   const isPlayer = MARKETS[leg.market]?.kind === 'player' || leg.playerName;
   const player = g?.players?.[leg.playerId];
@@ -652,7 +687,7 @@ function betHtml(bet) {
   </article>`;
 }
 
-function renderLive() {
+const renderLive = safely(({ still = false } = {}) => {
   // Forget folds for bets that are gone or settled.
   const c = state.prefs.collapsed;
   if (c) for (const id of Object.keys(c)) if (!state.bets.some((b) => b.id === id && !b.result)) delete c[id];
@@ -679,8 +714,8 @@ function renderLive() {
       <div class="sum-card"><div class="k">To win</div><div class="v pos" data-k="sum:win">${money(toWin)}</div></div>
     </div>
     ${open.map(betHtml).join('')}`;
-  animate(view, snap);
-}
+  if (!still) animate(view, snap);
+});
 
 function renderGames() {
   const view = $('#view');
@@ -1411,7 +1446,7 @@ document.addEventListener('click', async (ev) => {
 function saveFantasyKey() {
   const key = $('#in-fx-key')?.value.trim();
   if (!key) return toast('Enter the key first');
-  try { localStorage.setItem(FX_KEY, key); } catch { return toast("This browser won't store the key"); }
+  try { storage.setItem(FX_KEY, key); } catch { return toast("This browser won't store the key"); }
   Object.assign(state.fx, { data: null, status: null, message: '' });
   if (state.tab === 'fantasy') { renderFantasy(); startView(); } else { renderSettings(); toast('Fantasy key saved'); }
 }
