@@ -112,11 +112,11 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `public/app.js`
   - Size: M
 
-- [ ] **Task 8: New bets update right away**
+- [x] **Task 8: New bets update right away**
   - Acceptance:
-    - [ ] A first bet on a live game gets its second update within 10 seconds, whether it was built,
+    - [x] A first bet on a live game gets its second update within 10 seconds, whether it was built,
           imported or arrived from another device
-    - [ ] Adding several bets quickly still leaves one update loop running
+    - [x] Adding several bets quickly still leaves one update loop running
   - Verify: by hand, counting requests on the test server
   - Depends on: 1
   - Files: `public/app.js`

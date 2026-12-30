@@ -85,6 +85,7 @@ const sync = createSync({
     state.bets = bets;
     state.pins = freshPins(pins);
     if (SHOWS_BETS.includes(state.tab)) render();
+    betLoop.start();
     toast('Synced from your other device');
   },
   onStatus() { if (state.tab === 'settings') updateSettings(); },
@@ -1472,7 +1473,7 @@ function saveBet() {
   state.draft = newDraft(state.prefs.book);
   persist();
   go('live');
-  poll();
+  betLoop.start();
   toast('Bet added');
 }
 
@@ -1507,7 +1508,7 @@ async function doImport() {
   persist();
   const warn = warnings?.length ? `<div class="err">${esc(warnings.join('\n'))}</div>` : '';
   say('ok', `Imported ${bets.length} bet${bets.length > 1 ? 's' : ''}.`, warn);
-  poll();
+  betLoop.start();
   if (msg.isConnected) setTimeout(() => { if (state.tab === 'add') go('live'); }, warnings?.length ? 2500 : 600);
 }
 
