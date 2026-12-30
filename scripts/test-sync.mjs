@@ -318,6 +318,38 @@ console.log('\nSync: offline and back');
   check('...and later syncs still run', [server.bets(), a.sync.info().status], [['x'], 'connected']);
 }
 
+console.log('\nSync: the same bet changed on two devices');
+{
+  // Both devices have the bet, then each changes it before hearing from the other.
+  const changeBoth = async (onA, onB, order = 'ab') => {
+    const { server, a, b } = pair();
+    a.add('x', { legs: [{ id: 'l' }] }); await syncAll(a, b);
+    a.change((t) => onA(t.bets[0])); b.change((t) => onB(t.bets[0]));
+    await syncAll(...(order === 'ab' ? [a, b] : [b, a]));
+    return [a.bets[0], b.bets[0], server.rows.get('code').payload.bets[0]];
+  };
+  const mark = (status, at) => (x) => { x.legs[0].manualStatus = status; markEdited(x, at); };
+  const settled = (payout) => ({ status: 'won', at: 500, payout, legs: [] });
+  const settleAuto = (x) => { x.result = settled(40); };
+  const enterPayout = (x) => { x.result = settled(55); markEdited(x, 100); };
+
+  for (const order of ['ab', 'ba']) {
+    const first = order === 'ab' ? 'laptop' : 'phone';
+    check(`two hand edits: the later one is on both (${first} syncs first)`,
+      (await changeBoth(mark('won', 100), mark('lost', 200), order)).map((x) => x.legs[0].manualStatus), ['lost', 'lost', 'lost']);
+    check(`an entered payout beats automatic settlement (${first} syncs first)`,
+      (await changeBoth(enterPayout, settleAuto, order)).map((x) => x.result.payout), [55, 55, 55]);
+    check(`a hit/miss mark beats automatic settlement (${first} syncs first)`,
+      (await changeBoth(mark('lost', 100), settleAuto, order)).map((x) => x.legs[0].manualStatus), ['lost', 'lost', 'lost']);
+  }
+
+  const { a, b } = pair();
+  a.add('x', { legs: [{ id: 'l' }] });
+  a.change((t) => mark('won', 5000)(t.bets[0])); await syncAll(a, b);
+  b.change((t) => mark('lost', 1000)(t.bets[0])); await syncAll(b, a);
+  check('an edit made after one from a fast clock still counts as later', [a, b].map((t) => t.bets[0].legs[0].manualStatus), ['lost', 'lost']);
+}
+
 console.log('\nSync: changing the code');
 {
   const server = newServer();

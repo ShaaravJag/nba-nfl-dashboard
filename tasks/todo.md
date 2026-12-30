@@ -69,13 +69,13 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `public/sync.js`, `public/app.js`, `scripts/test-sync.mjs`
   - Size: S
 
-- [ ] **Task 5: Hand edits win**
+- [x] **Task 5: Hand edits win**
   - Stamps a bet when you mark a leg hit or miss, or enter a payout. The stamping itself went in
     with Task 2, because marks wouldn't have synced without it. What's left is the two-device tests.
   - Acceptance:
-    - [ ] Two hand edits to one bet: the later one ends up on both devices
-    - [ ] Automatic settlement never replaces a mark or payout entered on the other device
-    - [ ] Editing a bet last changed by a device with a fast clock still counts as later
+    - [x] Two hand edits to one bet: the later one ends up on both devices
+    - [x] Automatic settlement never replaces a mark or payout entered on the other device
+    - [x] Editing a bet last changed by a device with a fast clock still counts as later
   - Verify: `node scripts/test-sync.mjs`
   - Depends on: 3
   - Files: `public/merge.js`, `public/app.js`, `scripts/test-sync.mjs`
