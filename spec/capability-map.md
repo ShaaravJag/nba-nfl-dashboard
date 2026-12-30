@@ -15,8 +15,8 @@ Goal: make the app run more reliably and feel better to use, for me and a few fr
 Build order: `safe-sync` → `honest-refresh` → `faster-start` → `home` → `favorite-teams`
 
 Each module gets its own spec in this folder, `SPEC-<module id>.md`, written and approved
-before its code. `safe-sync` and `honest-refresh` are built, and the others have no
-spec yet.
+before its code. `safe-sync` and `honest-refresh` are built, `faster-start` has an
+approved spec, and the others have none yet.
 
 ## Decisions already made
 

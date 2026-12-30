@@ -1,109 +1,124 @@
-# Implementation Plan: Honest Refresh
+# Implementation Plan: Faster Start
 
 Status: approved 2026-12-30
-Source spec: [spec/SPEC-honest-refresh.md](../spec/SPEC-honest-refresh.md)
+Source spec: [spec/SPEC-faster-start.md](../spec/SPEC-faster-start.md)
 Tasks: [todo.md](todo.md)
 
 ## Overview
 
-First make sure nothing can freeze, in the app and on the server. Then have every screen say how
-old its scores are. Last, fix the Add tab and the slow start for new bets, which need both.
+First make the app open from its saved copy and switch versions safely. That's the riskiest part,
+because a mistake there reaches every phone. Then show the last scores straight away.
+
+## What I tried first
+
+On 2026-12-30, in throwaway copies of the app with sync turned off, using a real Chrome:
+
+| Situation | What happened |
+|---|---|
+| Moving from today's live version to the new way | Worked. The new way was in use from the second opening |
+| New version out while the app is open | Nothing changed on screen until the switch |
+| One old file mixed into a new version | The whole version was refused. The complete one was picked up at the next check |
+| A version whose `app.js` crashes, then a fix | The fix was in use after opening twice, with no help from the broken app |
+| Checking when nothing is new | One request |
+| Switching while a second window is loading | In 9 tries, that window always ended up on one complete version |
+
+**One result is unexplained.** In an earlier run, two windows opened during a switch hadn't started
+after 2.6 seconds. It didn't happen again in those 9 tries. Task 2 tests for it by name.
+
+**Not tried:** Safari, which is what iPhones use. This Mac has no iPhone simulator.
 
 ## Architecture Decisions
 
-### 1. One small file decides what's current
+### 1. `sw.js` lists every file with its fingerprint
 
-`public/fresh.js` holds two things, with no page or network code of its own so both can be tested
-directly:
+`npm run stamp` writes a version and a SHA-256 fingerprint (a short code that changes if the file
+does) for each app file into `sw.js`. A phone downloads all the files, checks each fingerprint, and
+saves them only if every one matches. That's how a half-finished deployment is refused.
 
-- **Requests.** `get(kind, url)` gives up after 10 seconds. A newer request of the same kind
-  cancels one still waiting, and a cancelled one reports neither success nor failure. The kinds
-  are bets, scores, box score, fantasy and player list.
-- **Label rules.** Given when each thing on screen last arrived, and whether it's live, finished
-  or upcoming, it returns "Live", "Up to date" or "4 min old".
+The browser checks `sw.js` for changes by itself on every opening, without the app's help. So even
+a version that can't start gets replaced.
 
-`app.js` keeps doing the fetching, timers and drawing, as now.
+### 2. The new version waits, then switches while you're away
 
-### 2. Age uses the ordinary clock, not the browser's stopwatch
+A new version is downloaded and then waits. It takes over at one of these moments:
 
-The browser's stopwatch (`performance.now()`) is the usual way to ignore a wrong clock, but in some
-browsers it stops while a laptop or phone sleeps. Scores from before an hour's sleep would then look
-a minute old. Comparing two readings of the same ordinary clock is right even if that clock is
-wrong. If the clock is moved back, the age stops at zero.
+- **You leave the app.** It switches in the background, so it's already there when you come back.
+- **You come back to the app**, if it couldn't finish while you were away. Phones pause apps soon
+  after you leave them.
+- **You open the app**, or every window was closed.
 
-### 3. Greying out doesn't redraw the screen
+It never switches with a bet half-built, text typed, or an import running. When you come back it
+can take up to a second, so it checks again just before reloading. If you've touched anything by
+then, it waits until you next leave.
 
-A check every few seconds updates the label and switches a style on whatever is out of date.
-Redrawing instead would disturb scrolling and animations. The same check runs after every redraw,
-since a redraw clears the style.
+A window that's still loading when another one switches reloads itself, so it can't run on a mix.
 
-A box score has two ages: the game itself, which the label follows, and the strip of other games
-above it, which refreshes separately.
+### 3. `localhost` always uses the files on disk
 
-### 4. The server's limit is 3.5 seconds per outside request
+Otherwise `npm run dev` would show old code until you ran the stamp. This isn't in the spec. By-hand
+tests use `127.0.0.1`, which behaves like the real site.
 
-The player list, Fantasy and pre-game box scores each ask in two rounds, so the worst case is about
-7 seconds: inside the spec's 8, and well inside the app's 10. ESPN normally answers in under 0.5.
+### 4. Each saved score remembers whether anything newer has arrived
 
-The `/api` files set the limit; the shared ESPN helper has none by default. On this Mac, Node can
-freeze for 4 to 7 seconds on its first secure request, because of a certificate setting in the
-environment. The existing suites use the helper directly and would fail at random. Vercel doesn't
-use that setting.
+`saved.js` keeps that list, and it settles three things found while reading the code:
 
-Sleeper's 5 MB player map is the exception. It loads in the background and nothing waits for it, so
-it gets 30 seconds.
+- **Settling.** If one game fails to load, the app would settle bets using its saved copy. Only
+  games that have arrived since opening may count.
+- **Flash and beep.** They compare with the last status shown. A saved status isn't remembered, so
+  the first real answer has nothing to compare with.
+- **Fast retries.** After a failed load, Games retries in 2, 4, then 8 seconds, but only when it has
+  nothing to show. A saved board would switch that off and leave you waiting up to a minute.
 
-### 5. A partial player list is used but not trusted
+### 5. Saved scores can't stop the app opening
 
-`/api/slate` adds `missing`, naming each sport with anything it couldn't load. A partial list is
-shared for 15 seconds instead of 10 minutes, and the app asks again next time you open Add. Import
-refuses only if a leg has no match and its sport is in `missing`. A real "no game today" still
-imports as it does now.
+A later version may expect different fields from the ones saved. If drawing saved scores fails for
+any reason, they're deleted and the app opens without them.
 
-### 6. What the refresh button says when only sync fails
+They're saved after every good answer, not on a timer, so there's nothing to lose when a phone
+closes the app. If saving a bet fails because storage is full, they're deleted and the bet is saved
+again. `sync.js` already accepts a replacement storage, so it doesn't change.
 
-The spec doesn't cover this case. If the scores refreshed but sync didn't, it says "Refreshed, but
-your bets didn't sync." "Couldn't refresh" would be wrong there.
+### 6. The 6am rule is rewritten to work in every browser
+
+Today `sportsDay` runs only on the server. It turns a date into text and reads it back, which some
+browsers can't do reliably. The shared version reads the parts directly. A test compares it with the
+current one for every hour of a year, clock changes included.
 
 ## Order
 
 ```
-1 App requests can't freeze        2 Live games: limits and honest errors
-│                                  └─ 3 Player list and Fantasy: the same
-└──────────────┬───────────────────┘
-               Checkpoint A: the freeze is gone
-               └─ 4 Header label
-                  ├─ 5 Old scores stop looking live
-                  └─ 6 Refresh button
-                     └─ Checkpoint B: every screen is honest
-                        ├─ 7 Add tab recovers
-                        ├─ 8 New bets update right away
-                        └─ 9 Docs and final checks
-                           └─ Checkpoint C: ready to ship
+1 Open from the saved copy
+└─ 2 Switch versions safely
+   └─ 3 A faster first visit
+      └─ Checkpoint A: opens instantly, and can't get stuck
+         ├─ 4 Bets stop waiting for the player list
+         └─ 5 Rules for saved scores
+            ├─ 6 Live shows the last scores
+            └─ 7 Games shows the last boards
+               └─ Checkpoint B: scores show straight away, and only for looking at
+                  └─ 8 Docs and final checks
+                     └─ Checkpoint C: ready to ship
 ```
 
-Tasks 1 and 2 don't depend on each other, and neither do 5 and 6, or 7 and 8. Most of them share
-`app.js` or the test file, so all nine are done in order in one session. Nothing is deployed until
-Checkpoint C.
+Most tasks share `app.js`, `sw.js` or the test file, so all eight are done in order in one session.
+Nothing is deployed until Checkpoint C.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Cancelling a request leaves two update loops running, or none | High | One timer per loop, set only after the request ends. A test counts requests after several cancels |
-| Reloading the player list clears what you're typing | High | Redraw only the search results. Today, startup redraws the whole Add tab when loading ends, which would clear pasted text; Task 7 removes that |
-| 10 seconds is too short on a weak signal | Medium | The largest request took 1.2 seconds uncached. If one does run out of time, the screen says so and keeps trying |
-| The label flickers between "Live" and an age | Medium | 30 seconds is ten missed updates for a live bet, and three for the Games tab |
-| A phone still running the old app gets the new error answers | Low | The old app already handles errors: it says "offline" and keeps its scores |
-| More requests use up Vercel's free allowance | Low | The pace doesn't change. A new bet only starts it sooner |
-| `npm run dev` fails its first request because of the certificate freeze | Low | Local only, and the app retries within seconds |
+| Safari behaves differently from Chrome | High | Use only long-supported features. If the new way can't install, today's version keeps running. Check on your iPhone right after deploying |
+| A phone gets stuck on an old or broken version | High | The browser finds the fix without the app's help. Checkpoint A also tests going back to today's version |
+| A reload loses something you typed | High | Check for typing twice: before asking to switch, and before reloading |
+| The stamp is forgotten | Medium | `npm test` fails. If it's pushed anyway, phones keep the complete old version |
+| A window doesn't start during a switch | Medium | Unexplained, seen in one run. Task 2 repeats it 20 times |
+| Saved scores pass for current ones | Medium | They keep their original time, so the header and grey dots work as they do for any old score |
 
 ## How the by-hand checks work
 
 They use a throwaway copy of the app in a temporary folder, with sync turned off and an API that can
-be told to work, fail or never answer. It can't reach Supabase or your bets, and isn't added to the
-repo. The live checks need a game in progress. If none is on, they use a finished game rewound to a
-moment mid-game, as `test-live-path.mjs` already does.
+be told to work, fail, be slow or never answer. It runs in a separate Chrome with an empty profile,
+so it can't reach Supabase, your bets or your own Chrome. It isn't added to the repo.
 
 ## Open Questions
 
