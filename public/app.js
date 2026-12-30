@@ -2,7 +2,7 @@ import {
   MARKETS, UNSUPPORTED, marketGroups, resolveMarket, evaluateLeg, betStatus,
   payoutFor, priceBet, formatOdds, combineOdds, legAlerts, sweatLine,
 } from './markets.js';
-import { createSync, loadSaved } from './sync.js';
+import { createSync, loadSaved, statusText } from './sync.js';
 import { markEdited } from './merge.js';
 import { IMPORT_PROMPT } from './import-prompt.js';
 import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './scores.js';
@@ -73,14 +73,19 @@ function freshPins(pins) {
 
 // ---------------------------------------------------------------- sync
 
+// The other tabs show no bets or pins, and redrawing them would clear whatever
+// you're typing there.
+const SHOWS_BETS = ['live', 'games', 'game', 'history'];
+
 const sync = createSync({
   getLocal: () => ({ bets: state.bets, pins: state.pins }),
   onMerge(bets, pins) {
     state.bets = bets;
     state.pins = freshPins(pins);
-    render();
+    if (SHOWS_BETS.includes(state.tab)) render();
     toast('Synced from your other device');
   },
+  onStatus() { if (state.tab === 'settings') updateSettings(); },
 });
 
 // ---------------------------------------------------------------- data
@@ -884,6 +889,17 @@ function renderAdd() {
   renderPickerResults();
 }
 
+const betCountText = () => `${state.bets.length} bet${state.bets.length === 1 ? '' : 's'} stored on this device.`;
+
+// Only the parts of Settings that sync changes, leaving a key you're typing alone.
+function updateSettings() {
+  const info = sync.info();
+  if (!info.configured) return;
+  $('#in-code').value = info.code;
+  $('#sync-status').textContent = statusText(info);
+  $('#bet-count').textContent = betCountText();
+}
+
 function renderSettings() {
   const info = sync.info();
   $('#view').innerHTML = `
@@ -896,7 +912,7 @@ function renderSettings() {
           <button class="btn ghost sm" id="btn-copy-code">Copy code</button>
           <button class="btn ghost sm" id="btn-set-code">Enter a different code</button>
         </div>
-        <div class="note" style="margin-top:8px">${esc(String(info.status || '').replace(/^./, (s) => s.toUpperCase()))}</div>
+        <div class="note" id="sync-status" role="status" style="margin-top:8px">${esc(statusText(info))}</div>
       ` : `<div class="note">Sync is not configured. Bets are stored on this device only.</div>`}
     </div>
     <div class="panel">
@@ -916,7 +932,7 @@ function renderSettings() {
     </div>
     <div class="panel">
       <h3>Data</h3>
-      <div class="note">${state.bets.length} bet${state.bets.length === 1 ? '' : 's'} stored on this device.</div>
+      <div class="note" id="bet-count">${betCountText()}</div>
       <div class="row" style="margin-top:10px">
         <button class="btn ghost sm" id="btn-export">Export JSON</button>
         <button class="btn danger sm" id="btn-clear">Clear all</button>

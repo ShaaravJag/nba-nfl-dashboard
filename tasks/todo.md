@@ -100,10 +100,10 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ## Phase 3: What you see
 
-- [ ] **Task 7: Settings status and safe typing**
+- [x] **Task 7: Settings status and safe typing**
   - Acceptance:
-    - [ ] Settings shows Connected, offline, or how many changes are waiting, and updates while open
-    - [ ] A sync arriving while you type on the Add tab or in Settings clears nothing
+    - [x] Settings shows Connected, offline, or how many changes are waiting, and updates while open
+    - [x] A sync arriving while you type on the Add tab or in Settings clears nothing
   - Verify: by hand on `http://127.0.0.1:4321`, at phone and laptop sizes
   - Depends on: 4, 5, 6
   - Files: `public/app.js`, `public/sync.js`

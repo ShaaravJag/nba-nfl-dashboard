@@ -1,7 +1,7 @@
 // Proves sync never loses a bet, with simulated devices and a simulated server.
 // Nothing here touches the network or a real sync row.
 import { merge, recordOf, markEdited, waitingCount } from '../public/merge.js';
-import { createSync, loadSaved } from '../public/sync.js';
+import { createSync, loadSaved, statusText } from '../public/sync.js';
 
 let failures = 0;
 function check(label, actual, expected) {
@@ -156,11 +156,12 @@ function newStorage(entries = {}) {
 
 /** One open tab. Devices have their own storage; tabs in one browser share it. */
 function openTab(server, storage = newStorage({ 'bt.sync.code': 'code' }), { clockOff = 0 } = {}) {
-  const tab = { storage, online: true, ...loadSaved(storage) };
+  const tab = { storage, online: true, shown: [], ...loadSaved(storage) };
   tab.sync = createSync({
     storage,
     getLocal: () => ({ bets: tab.bets, pins: tab.pins }),
     onMerge: (bets, pins) => { tab.bets = bets; tab.pins = pins; },
+    onStatus: () => tab.shown.push(statusText(tab.sync.info())),
     async request(url, options = {}) {
       if (!tab.online) throw new Error('Failed to fetch');
       if (tab.stuck) return new Promise((_, reject) => options.signal?.addEventListener('abort', () => reject(options.signal.reason)));
@@ -378,6 +379,26 @@ console.log('\nSync: Clear all');
   b.online = true;
   for (let i = 0; i < 10; i++) await syncAll(b, a);
   check('every synced bet goes from both devices; one it never knew about stays', [a.ids(), b.ids(), server.bets()], Array(3).fill(['unsynced']));
+}
+
+console.log('\nSync: what Settings says');
+{
+  const { a, b } = pair();
+  await syncAll(a, b);
+  check('synced, nothing waiting', statusText(a.sync.info()), 'Connected');
+  a.online = false;
+  a.add('x'); a.change((t) => { t.pins['nba:1'] = 1; }); await a.sync.now();
+  check('offline with changes', statusText(a.sync.info()), 'Offline (Failed to fetch). 2 changes waiting to sync');
+  a.remove('x'); await a.sync.now();
+  check('a bet added and deleted again isn\'t waiting', statusText(a.sync.info()), 'Offline (Failed to fetch). 1 change waiting to sync');
+  a.online = true; a.shown = [];
+  await a.sync.now();
+  check('back online: Settings is told, with nothing waiting', a.shown.at(-1), 'Connected');
+  a.shown = [];
+  a.add('y');
+  check('a new change shows straight away', a.shown.at(-1), 'Connected. 1 change waiting to sync');
+  b.online = false; await b.sync.now();
+  check('offline with nothing to send', statusText(b.sync.info()), 'Offline (Failed to fetch)');
 }
 
 console.log('\nSync: two tabs in one browser');

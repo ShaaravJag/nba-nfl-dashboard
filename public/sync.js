@@ -8,7 +8,7 @@
 // combines it with this device's (see merge.js), and saves only if no other
 // device saved in between.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { merge, recordOf } from './merge.js';
+import { merge, recordOf, waitingCount } from './merge.js';
 
 const BETS_KEY = 'bt.bets.v2';
 const PINS_KEY = 'bt.pins.v1';
@@ -45,11 +45,18 @@ export function loadSaved(storage = localStorage) {
   return { readable, bets: readable ? bets : [], pins: isObject(pins) ? pins : {}, record: trusted ? record : null };
 }
 
+/** The sync line in Settings. */
+export function statusText({ status, waiting }) {
+  const text = status.replace(/^./, (c) => c.toUpperCase());
+  return waiting ? `${text}. ${waiting} change${waiting === 1 ? '' : 's'} waiting to sync` : text;
+}
+
 /**
  * getLocal() returns this tab's { bets, pins }; onMerge(bets, pins) replaces
- * them. storage and request are there for the tests to swap out.
+ * them; onStatus() says info() may have changed. storage and request are there
+ * for the tests to swap out.
  */
-export function createSync({ getLocal, onMerge, storage = localStorage, request = (...args) => fetch(...args) }) {
+export function createSync({ getLocal, onMerge, onStatus = () => {}, storage = localStorage, request = (...args) => fetch(...args) }) {
   const enabled = !!(SUPABASE_URL && SUPABASE_KEY);
   let ownCode = '';
   let status = enabled ? 'idle' : 'not configured';
@@ -151,13 +158,14 @@ export function createSync({ getLocal, onMerge, storage = localStorage, request 
 
   async function round() {
     try {
-      for (let i = 0; i < TRIES; i++) {
-        if (await attempt()) { status = 'connected'; return; }
-      }
-      throw new Error('save refused');
+      let done = false;
+      for (let i = 0; i < TRIES && !done; i++) done = await attempt();
+      if (!done) throw new Error('save refused');
+      status = 'connected';
     } catch (err) {
       status = `offline (${err.message})`;
     }
+    onStatus();
   }
 
   // One sync at a time; a call that arrives during one runs another after it.
@@ -184,6 +192,7 @@ export function createSync({ getLocal, onMerge, storage = localStorage, request 
       store(local, local.record);
       if (local.tabBehind) onMerge(local.bets, local.pins);
       if (!enabled) return;
+      onStatus();
       // Debounced so a burst of edits is one write.
       clearTimeout(pushTimer);
       pushTimer = setTimeout(now, 600);
@@ -193,6 +202,8 @@ export function createSync({ getLocal, onMerge, storage = localStorage, request 
       setCurrentCode(next);
       return now();
     },
-    info() { return { configured: enabled, code: currentCode(), status }; },
+    info() {
+      return { configured: enabled, code: currentCode(), status, waiting: waitingCount(loadSaved(storage).record, getLocal()) };
+    },
   };
 }
