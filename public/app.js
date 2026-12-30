@@ -9,7 +9,7 @@ import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
-import { createRequests, createLoop } from './fresh.js';
+import { createRequests, createLoop, labelFor } from './fresh.js';
 
 const PREFS_KEY = 'bt.prefs.v1';
 const FX_KEY = 'bt.fantasyKey';   // unlocks /api/fantasy; per device, never synced
@@ -32,6 +32,7 @@ const state = {
   pins: freshPins(saved.pins),
   prefs,
   games: {},
+  gameAt: {},         // event id -> when that game last arrived
   slate: null,
   tab: 'live',
   lastFetch: 0,
@@ -42,7 +43,7 @@ const state = {
   box: null,          // { sport, id, data, side, from, pushed, scrollTop, error }: the last box score opened
   gamesView: 'list',  // what the Games tab shows when you come back to it: 'list', 'game' or 'fantasy'
   // Fantasy matchups. prev holds each player's last points, so a rise flashes.
-  fx: { data: null, status: null, message: '', week: null, bench: false, prev: new Map() },
+  fx: { data: null, at: 0, status: null, message: '', week: null, bench: false, prev: new Map() },
 };
 
 function load(key, fallback) {
@@ -55,7 +56,7 @@ function save(key, value) {
 function newDraft(book = 'FanDuel') { return { book, stake: '', odds: '', payout: '', legs: [] }; }
 function newPicker() { return { query: '', pick: null, market: null, line: '', side: 'over', odds: '', teamAbbr: null }; }
 function newScores(sport = 'nba') {
-  return { sport, today: null, date: null, week: null, seasonType: null, weekMeta: null, data: null, error: null };
+  return { sport, today: null, date: null, week: null, seasonType: null, weekMeta: null, data: null, at: 0, error: null };
 }
 
 // Preferences stay on this device. Bets and pins are saved by sync, which also
@@ -126,21 +127,20 @@ async function poll() {
   for (const [sport, ids] of Object.entries(bySport)) {
     if (ids.size) params.set(sport, [...ids].sort().join(','));
   }
-  if (![...params.keys()].length) { setPulse(false, ''); return true; }
+  if (![...params.keys()].length) return true;
 
   try {
     const data = await get('bets', `/api/live?${params}`);
     if (!data) return null;
     Object.assign(state.games, data.games);
     state.lastFetch = Date.now();
+    // A game that failed is only listed in data.errors, so it keeps its old time.
+    for (const id of Object.keys(data.games)) state.gameAt[id] = state.lastFetch;
     settleFinished();
     if (state.tab === 'live') renderLive();
-    const anyLive = Object.values(state.games).some((g) => g.state === 'in');
-    setPulse(anyLive, anyLive ? 'live' : 'updated');
     return true;
   } catch (err) {
     console.warn('poll failed', err);
-    setPulse(false, 'offline');
     return false;
   }
 }
@@ -176,7 +176,7 @@ async function loadScores() {
     const data = await get('scores', `/api/scores?${query}`);
     if (!data || query !== scoresQuery()) return null;   // moved to another day or sport meanwhile
     const s = state.scores;
-    Object.assign(s, { data, error: null, today: data.today || s.today });
+    Object.assign(s, { data, at: Date.now(), error: null, today: data.today || s.today });
     // Pin the default day or week so later polls ask for it by name.
     if (s.sport === 'nba' && !s.date) s.date = data.date;
     if (s.sport === 'nfl' && data.week) {
@@ -201,7 +201,7 @@ async function loadBoxScore() {
   try {
     const data = await get('box', `/api/box?sport=${sport}&id=${id}&limit=${box.limit || FEED_STEP}`);
     if (!data || state.box?.id !== id) return null;
-    Object.assign(state.box, { data, error: null });
+    Object.assign(state.box, { data, at: Date.now(), error: null });
   } catch (err) {
     console.warn('box failed', err);
     worked = false;
@@ -228,7 +228,7 @@ async function loadFantasy() {
   try {
     const data = await get('fantasy', `/api/fantasy${week ? `?week=${week}` : ''}`, { headers: { 'x-fantasy-key': key }, cache: 'no-store' });
     if (!data || week !== fx.week) return null;      // picked another week meanwhile
-    Object.assign(fx, { data, status: null, message: '' });
+    Object.assign(fx, { data, at: Date.now(), status: null, message: '' });
     if (!fx.week) fx.week = data.week;
   } catch (err) {
     if (week !== fx.week) return null;
@@ -326,10 +326,30 @@ function trackedFor(eventId) {
   return map;
 }
 
-function setPulse(on, text) {
-  $('#pulse-dot').classList.toggle('on', !!on);
+// Everything on screen that can go out of date, as fresh.js wants it. Screens
+// without scores have nothing.
+const over = (games) => games.length > 0 && games.every((g) => g.state === 'post');
+const inPlay = (games) => games.some((g) => g.state === 'in');
+function onScreen() {
+  const { scores, box, fx } = state;
+  if (state.tab === 'live') {
+    return [...openLegCounts().keys()].filter((id) => state.games[id])
+      .map((id) => ({ at: state.gameAt[id], live: inPlay([state.games[id]]), final: over([state.games[id]]) }));
+  }
+  if (state.tab === 'games' && scores.data) return [{ at: scores.at, live: inPlay(scores.data.games), final: over(scores.data.games) }];
+  if (state.tab === 'game' && box?.data) return [{ at: box.at, live: inPlay([box.data]), final: over([box.data]) }];
+  if (state.tab === 'fantasy' && fx.data) return [{ at: fx.at, live: fx.data.live, final: fx.data.leagues.every((l) => l.final) }];
+  return [];
+}
+
+function checkAge() {
+  const { is, text } = labelFor(onScreen());
+  $('.pulse').dataset.is = is;
   $('#pulse-text').textContent = text;
 }
+// On its own timer, so an age keeps counting even if no request ever finishes.
+setInterval(checkAge, 5000);
+new MutationObserver(checkAge).observe($('#view'), { childList: true });
 
 /** Freeze a bet's outcome once every game involved has ended. */
 function settleFinished() {
@@ -1091,7 +1111,7 @@ function openGame(sport, id, from) {
   if (inPlace) from = state.box.from;
   state.box = {
     sport, id, from, pushed: inPlace ? state.box.pushed : true, scrollTop: 0, error: null,
-    data: same ? state.box.data : null, side: same ? state.box.side : firstSide(),
+    data: same ? state.box.data : null, at: same ? state.box.at : 0, side: same ? state.box.side : firstSide(),
     limit: same ? state.box.limit : FEED_STEP,
   };
   state.tab = 'game';
@@ -1425,7 +1445,7 @@ window.addEventListener('online', () => { viewFails = 0; sync.now(); betLoop.sta
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { viewLoop.stop(); return; }
-  sync.now(); betLoop.start(); startView();
+  checkAge(); sync.now(); betLoop.start(); startView();
 });
 
 // ---------------------------------------------------------------- boot

@@ -1,5 +1,6 @@
-// Requests that can't hang, and update loops that can't double up. Nothing here
-// touches the page: app.js owns what to fetch, when, and what to draw.
+// Requests that can't hang, update loops that can't double up, and the rules for
+// calling something current. Nothing here touches the page: app.js owns what to
+// fetch, when, and what to draw.
 
 const LIMIT_MS = 10000;
 
@@ -51,4 +52,39 @@ export function createLoop(work, delay) {
     }
   }
   return { start, stop() { round++; clearTimeout(timer); } };
+}
+
+const LIVE_LIMIT = 30 * 1000;
+const IDLE_LIMIT = 3 * 60 * 1000;
+
+// Ages compare two readings of the ordinary clock. performance.now() would
+// ignore the clock being changed, but in some browsers it stops while the
+// device sleeps, and an hour-old score would look a minute old.
+const ageOf = (thing, now) => Math.max(0, now - thing.at);
+
+/** "45 sec", "4 min", "2 hr", "3 days" */
+export function ageText(ms) {
+  const sec = Math.floor(Math.max(0, ms) / 1000);
+  if (sec < 60) return `${sec} sec`;
+  if (sec < 3600) return `${Math.floor(sec / 60)} min`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)} hr`;
+  const days = Math.floor(sec / 86400);
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
+
+/**
+ * A thing is anything on screen that arrived in one answer: { at, live, final },
+ * with `at` the moment it arrived. Finished games no longer change, so they
+ * never go out of date.
+ */
+export function isOld(thing, now = Date.now()) {
+  return !thing.final && ageOf(thing, now) >= (thing.live ? LIVE_LIMIT : IDLE_LIMIT);
+}
+
+/** What the header says about everything on screen: { is: 'live' | 'current' | 'old' | '', text }. */
+export function labelFor(things, now = Date.now()) {
+  if (!things.length) return { is: '', text: '' };
+  const old = things.filter((t) => isOld(t, now)).map((t) => ageOf(t, now));
+  if (old.length) return { is: 'old', text: `${ageText(Math.max(...old))} old` };
+  return things.some((t) => t.live && !t.final) ? { is: 'live', text: 'Live' } : { is: 'current', text: 'Up to date' };
 }

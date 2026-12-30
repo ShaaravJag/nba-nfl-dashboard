@@ -110,9 +110,12 @@ main#view.wrap { max-width: none; margin: 0; padding-inline: max(14px, calc((100
 .brand { font-weight: 700; font-size: 17px; letter-spacing: -.02em; }
 .spacer { flex: 1; }
 
-.pulse { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.pulse { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.pulse:not([data-is]), .pulse[data-is=""] { display: none; }
+.pulse[data-is="old"] { color: var(--amber); }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
-.dot.on { background: var(--green); box-shadow: 0 0 0 0 rgba(34,210,106,.6); animation: ping 2s infinite; }
+.pulse[data-is="old"] .dot { background: var(--amber); }
+.pulse[data-is="live"] .dot { background: var(--green); box-shadow: 0 0 0 0 rgba(34,210,106,.6); animation: ping 2s infinite; }
 @keyframes ping { 70% { box-shadow: 0 0 0 7px rgba(34,210,106,0); } 100% { box-shadow: 0 0 0 0 rgba(34,210,106,0); } }
 
 .icon-btn {

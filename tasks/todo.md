@@ -50,19 +50,19 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ### Checkpoint A: the freeze is gone
 
-- [ ] Every suite passes
-- [ ] By hand, repeat the freeze from the spec: one bet update never answers, then the connection
+- [x] Every suite passes
+- [x] By hand, repeat the freeze from the spec: one bet update never answers, then the connection
       is fine again. Bets update again within about 15 seconds, or at once after tapping refresh
 
 ## Phase 2: Every screen says how old it is
 
-- [ ] **Task 4: Header label**
+- [x] **Task 4: Header label**
   - Acceptance:
-    - [ ] It matches the spec's table on every tab, including just before and after 30 seconds and
+    - [x] It matches the spec's table on every tab, including just before and after 30 seconds and
           3 minutes, and keeps counting when no request ever finishes
-    - [ ] Finished games never go out of date, a wrong clock doesn't change the age, and an hour
+    - [x] Finished games never go out of date, a wrong clock doesn't change the age, and an hour
           asleep counts as an hour
-    - [ ] On Live it follows the oldest unfinished game, using the failures `/api/live` lists
+    - [x] On Live it follows the oldest unfinished game, using the failures `/api/live` lists
   - Verify: `node scripts/test-refresh.mjs`; by hand, it fits on one line at 375px wide
   - Depends on: 1, 2
   - Files: `public/fresh.js`, `public/app.js`, `public/styles.css`, `scripts/test-refresh.mjs`

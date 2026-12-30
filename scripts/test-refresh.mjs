@@ -1,7 +1,7 @@
 // Proves requests can't freeze the app and old scores are never passed off as
 // current. The clock and every answer are simulated; nothing here uses the network.
 import { mock } from 'node:test';
-import { createRequests, createLoop } from '../public/fresh.js';
+import { createRequests, createLoop, labelFor, isOld, ageText } from '../public/fresh.js';
 import liveApi from '../api/live.js';
 import scoresApi from '../api/scores.js';
 import boxApi from '../api/box.js';
@@ -160,6 +160,48 @@ function appLoop() {
   wait = null;
   await pass(10);
   check('no delay means stop', runs, 4);
+}
+
+console.log('\nThe label: is what\'s on screen current?');
+{
+  const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN;
+  const now = Date.now();
+  const live = (age) => ({ at: now - age, live: true });
+  const upcoming = (age) => ({ at: now - age });
+  const final = (age) => ({ at: now - age, final: true });
+  const cases = [
+    ['a live game that just updated', [live(2 * SEC)], ['live', 'Live']],
+    ['a live game just before 30 seconds', [live(30 * SEC - 1)], ['live', 'Live']],
+    ['a live game at 30 seconds', [live(30 * SEC)], ['old', '30 sec old']],
+    ['nothing in progress, just updated', [upcoming(2 * SEC)], ['current', 'Up to date']],
+    ['nothing in progress, just before 3 minutes', [upcoming(3 * MIN - 1)], ['current', 'Up to date']],
+    ['nothing in progress, at 3 minutes', [upcoming(3 * MIN)], ['old', '3 min old']],
+    ['every game final, a day ago', [final(24 * HOUR)], ['current', 'Up to date']],
+    ['nothing loaded, or a screen with no scores', [], ['', '']],
+    ['several games: the oldest one that\'s out of date', [live(2 * SEC), live(4 * MIN), live(45 * SEC)], ['old', '4 min old']],
+    ['a finished game doesn\'t count', [live(2 * SEC), final(2 * HOUR)], ['live', 'Live']],
+    ['an upcoming game may be a minute old next to a live one', [live(2 * SEC), upcoming(MIN)], ['live', 'Live']],
+  ];
+  for (const [what, things, want] of cases) {
+    const label = labelFor(things);
+    check(`${what}: ${want[1] || 'blank'}`, [label.is, label.text], want);
+  }
+  check('ages in words', [31 * SEC, 59 * SEC, MIN, 59 * MIN, HOUR, 23 * HOUR, 24 * HOUR, 72 * HOUR].map(ageText),
+    ['31 sec', '59 sec', '1 min', '59 min', '1 hr', '23 hr', '1 day', '3 days']);
+}
+{
+  const start = Date.now();
+  const game = { at: start, live: true };
+  await pass(45);
+  check('it keeps counting when no request ever finishes', labelFor([game]).text, '45 sec old');
+  // Asleep: the clock moves on, but no timer runs.
+  mock.timers.setTime(start + 3600e3);
+  check('an hour asleep counts as an hour', labelFor([game]).text, '1 hr old');
+  mock.timers.setTime(start + 7200e3);
+  const wrongClock = { at: Date.now(), live: true };
+  await pass(40);
+  check('a clock that\'s hours wrong doesn\'t change the age', labelFor([wrongClock]).text, '40 sec old');
+  check('a clock moved back doesn\'t make scores old', [isOld({ at: Date.now() + 3600e3, live: true }), ageText(-5000)], [false, '0 sec']);
 }
 
 // The real API, with ESPN swapped for one that can fail or never answer. Each
