@@ -11,15 +11,15 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ## Phase 1: Nothing freezes
 
-- [ ] **Task 1: App requests can't freeze**
+- [x] **Task 1: App requests can't freeze**
   - Every request the app makes for scores, bets, Fantasy and the player list goes through
     `fresh.js`.
   - Acceptance:
-    - [ ] A request that never answers, or stalls partway, is dropped after 10 seconds and the
+    - [x] A request that never answers, or stalls partway, is dropped after 10 seconds and the
           next one goes out
-    - [ ] Refreshing, reconnecting or returning to the app replaces a stuck request at once, and a
+    - [x] Refreshing, reconnecting or returning to the app replaces a stuck request at once, and a
           late answer to the old one is ignored
-    - [ ] After several replacements in a row, exactly one update loop is running
+    - [x] After several replacements in a row, exactly one update loop is running
   - Verify: `node scripts/test-refresh.mjs`
   - Depends on: none
   - Files: `public/fresh.js` (new), `public/app.js`, `public/sw.js` (add `fresh.js`, bump

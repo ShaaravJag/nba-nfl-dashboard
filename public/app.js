@@ -9,6 +9,7 @@ import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
+import { createRequests, createLoop } from './fresh.js';
 
 const PREFS_KEY = 'bt.prefs.v1';
 const FX_KEY = 'bt.fantasyKey';   // unlocks /api/fantasy; per device, never synced
@@ -34,7 +35,6 @@ const state = {
   slate: null,
   tab: 'live',
   lastFetch: 0,
-  fetching: false,
   legStatus: {},      // legId -> last seen status, drives the flash + beep
   draft: newDraft(prefs.book),
   picker: newPicker(),
@@ -90,17 +90,22 @@ const sync = createSync({
 
 // ---------------------------------------------------------------- data
 
+// Each loader below resolves to true if it worked, false if it failed, and null
+// if a newer request took its place.
+const get = createRequests();
+
 async function loadSlate(force = false) {
-  if (state.slate && !force && Date.now() - state.slate.fetchedAt < 10 * 60 * 1000) return state.slate;
+  if (state.slate && !force && Date.now() - state.slate.fetchedAt < 10 * 60 * 1000) return true;
   try {
-    const res = await fetch('/api/slate');
-    if (!res.ok) throw new Error(`slate ${res.status}`);
-    state.slate = await res.json();
+    const data = await get('slate', '/api/slate');
+    if (!data) return null;
+    state.slate = data;
+    return true;
   } catch (err) {
     console.warn('slate failed', err);
     state.slate = state.slate || { games: [], players: [], fetchedAt: 0 };
+    return false;
   }
-  return state.slate;
 }
 
 /** Event ids still worth polling: anything on an unsettled bet. */
@@ -116,30 +121,27 @@ function activeEventIds() {
 }
 
 async function poll() {
-  if (state.fetching) return;
   const bySport = activeEventIds();
   const params = new URLSearchParams();
   for (const [sport, ids] of Object.entries(bySport)) {
     if (ids.size) params.set(sport, [...ids].sort().join(','));
   }
-  if (![...params.keys()].length) { setPulse(false, ''); return; }
+  if (![...params.keys()].length) { setPulse(false, ''); return true; }
 
-  state.fetching = true;
   try {
-    const res = await fetch(`/api/live?${params}`);
-    if (!res.ok) throw new Error(`live ${res.status}`);
-    const data = await res.json();
+    const data = await get('bets', `/api/live?${params}`);
+    if (!data) return null;
     Object.assign(state.games, data.games);
     state.lastFetch = Date.now();
     settleFinished();
     if (state.tab === 'live') renderLive();
     const anyLive = Object.values(state.games).some((g) => g.state === 'in');
     setPulse(anyLive, anyLive ? 'live' : 'updated');
+    return true;
   } catch (err) {
     console.warn('poll failed', err);
     setPulse(false, 'offline');
-  } finally {
-    state.fetching = false;
+    return false;
   }
 }
 
@@ -155,11 +157,7 @@ function pollInterval() {
   return document.hidden ? 15000 : 3000;
 }
 
-let pollTimer = null;
-function scheduleNextPoll() {
-  clearTimeout(pollTimer);
-  pollTimer = setTimeout(async () => { await poll(); scheduleNextPoll(); }, pollInterval());
-}
+const betLoop = createLoop(poll, pollInterval);
 
 // ---------------------------------------------------------------- games + box score
 
@@ -173,11 +171,10 @@ function scoresQuery() {
 
 async function loadScores() {
   const query = scoresQuery();
+  let worked = true;
   try {
-    const res = await fetch(`/api/scores?${query}`);
-    if (!res.ok) throw new Error(`scores ${res.status}`);
-    const data = await res.json();
-    if (query !== scoresQuery()) return;             // moved to another day or sport meanwhile
+    const data = await get('scores', `/api/scores?${query}`);
+    if (!data || query !== scoresQuery()) return null;   // moved to another day or sport meanwhile
     const s = state.scores;
     Object.assign(s, { data, error: null, today: data.today || s.today });
     // Pin the default day or week so later polls ask for it by name.
@@ -188,27 +185,30 @@ async function loadScores() {
     }
   } catch (err) {
     console.warn('scores failed', err);
+    worked = false;
     if (query === scoresQuery()) state.scores.error = 'Check your connection.';
   }
   if (state.tab === 'games') renderGames();
   else if (state.tab === 'game') renderBox();
+  return worked;
 }
 
 async function loadBoxScore() {
   const box = state.box;
-  if (!box) return;
+  if (!box) return true;
   const { sport, id } = box;
+  let worked = true;
   try {
-    const res = await fetch(`/api/box?sport=${sport}&id=${id}&limit=${box.limit || FEED_STEP}`);
-    if (!res.ok) throw new Error(`box ${res.status}`);
-    const data = await res.json();
-    if (state.box?.id !== id) return;
+    const data = await get('box', `/api/box?sport=${sport}&id=${id}&limit=${box.limit || FEED_STEP}`);
+    if (!data || state.box?.id !== id) return null;
     Object.assign(state.box, { data, error: null });
   } catch (err) {
     console.warn('box failed', err);
+    worked = false;
     if (state.box?.id === id && !state.box.data) state.box.error = "Couldn't load this box score.";
   }
   if (state.tab === 'game' && state.box?.id === id) renderBox();
+  return worked;
 }
 
 function fantasyKey() {
@@ -221,31 +221,31 @@ async function loadFantasy() {
   if (!key) {
     Object.assign(fx, { status: 'key', message: '' });
     if (state.tab === 'fantasy') renderFantasy();
-    return;
+    return true;
   }
   const week = fx.week;
+  let worked = true;
   try {
-    const res = await fetch(`/api/fantasy${week ? `?week=${week}` : ''}`, { headers: { 'x-fantasy-key': key }, cache: 'no-store' });
-    if (week !== fx.week) return;                    // picked another week meanwhile
-    if (res.status === 401) Object.assign(fx, { status: 'key', message: "That key didn't work.", data: null });
-    else if (res.status === 503) Object.assign(fx, { status: 'setup', data: null });
-    else if (!res.ok) throw new Error(`fantasy ${res.status}`);
-    else {
-      const data = await res.json();
-      if (week !== fx.week) return;
-      Object.assign(fx, { data, status: null, message: '' });
-      if (!fx.week) fx.week = data.week;
-    }
+    const data = await get('fantasy', `/api/fantasy${week ? `?week=${week}` : ''}`, { headers: { 'x-fantasy-key': key }, cache: 'no-store' });
+    if (!data || week !== fx.week) return null;      // picked another week meanwhile
+    Object.assign(fx, { data, status: null, message: '' });
+    if (!fx.week) fx.week = data.week;
   } catch (err) {
-    console.warn('fantasy failed', err);
-    if (!fx.data) Object.assign(fx, { status: 'error', message: 'Check your connection.' });
+    if (week !== fx.week) return null;
+    worked = false;
+    if (err.status === 401) Object.assign(fx, { status: 'key', message: "That key didn't work.", data: null });
+    else if (err.status === 503) Object.assign(fx, { status: 'setup', data: null });
+    else {
+      console.warn('fantasy failed', err);
+      if (!fx.data) Object.assign(fx, { status: 'error', message: 'Check your connection.' });
+    }
   }
   if (state.tab === 'fantasy') renderFantasy();
+  return worked;
 }
 
 // The Games tab and an open box score poll on their own timer, separate from
 // the bet loop, and only while you are looking at them.
-let viewTimer = null;
 let viewFails = 0;
 
 // A view that has never loaded (laptop just woke, Wi-Fi still joining) retries
@@ -278,9 +278,11 @@ function viewDelay() {
 }
 
 async function refreshView() {
-  if (state.tab === 'games') await loadScores();
-  else if (state.tab === 'game') await Promise.all([loadBoxScore(), loadStrip()]);
-  else if (state.tab === 'fantasy') await loadFantasy();
+  if (state.tab === 'games') return loadScores();
+  if (state.tab === 'fantasy') return loadFantasy();
+  if (state.tab !== 'game') return true;
+  const [box, strip] = await Promise.all([loadBoxScore(), loadStrip()]);
+  return box && strip;
 }
 
 // The strip above a box score shows the Games tab's slate. Opened from a bet
@@ -290,24 +292,16 @@ async function refreshView() {
 let stripAt = 0;
 async function loadStrip() {
   const sport = state.box?.sport;
-  if (!sport) return;
+  if (!sport) return true;
   if (state.scores.sport !== sport) state.scores = newScores(sport);
-  if (state.scores.data && Date.now() - stripAt < 15000) return;
+  if (state.scores.data && Date.now() - stripAt < 15000) return true;
   stripAt = Date.now();
-  await loadScores();
-}
-
-function scheduleView() {
-  clearTimeout(viewTimer);
-  const ms = viewDelay();
-  if (ms) viewTimer = setTimeout(async () => { await refreshView(); scheduleView(); }, ms);
+  return loadScores();
 }
 
 // Entering a view fetches straight away, then settles into its own cadence.
-function startView() {
-  clearTimeout(viewTimer);
-  if (['games', 'game', 'fantasy'].includes(state.tab)) refreshView().then(scheduleView);
-}
+const viewLoop = createLoop(refreshView, viewDelay);
+const startView = () => viewLoop.start();
 
 function openLegCounts() {
   const counts = new Map();
@@ -1165,7 +1159,7 @@ document.addEventListener('click', async (ev) => {
   if (t.id === 'btn-settings') return go('settings');
   if (t.id === 'btn-refresh') {
     t.classList.add('spin');
-    try { await Promise.all([poll(), refreshView()]); } finally { t.classList.remove('spin'); }
+    try { await Promise.all([betLoop.start(), startView()]); } finally { t.classList.remove('spin'); }
     toast('Refreshed'); return;
   }
 
@@ -1427,11 +1421,11 @@ document.addEventListener('keydown', (ev) => {
 });
 
 // Back online: catch up straight away rather than at the next timer.
-window.addEventListener('online', () => { viewFails = 0; sync.now(); poll(); scheduleNextPoll(); startView(); });
+window.addEventListener('online', () => { viewFails = 0; sync.now(); betLoop.start(); startView(); });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { clearTimeout(viewTimer); return; }
-  sync.now(); poll(); scheduleNextPoll(); startView();
+  if (document.hidden) { viewLoop.stop(); return; }
+  sync.now(); betLoop.start(); startView();
 });
 
 // ---------------------------------------------------------------- boot
@@ -1440,7 +1434,6 @@ document.addEventListener('visibilitychange', () => {
   route();
   sync.start();
   await loadSlate();
-  await poll();
-  scheduleNextPoll();
+  await betLoop.start();
   if (state.tab === 'add') renderAdd();
 })();
