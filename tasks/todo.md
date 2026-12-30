@@ -90,11 +90,11 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
     `public/sw.js` (stamp)
   - Size: M
 
-- [ ] **Task 7: Games shows the last boards**
+- [x] **Task 7: Games shows the last boards**
   - Acceptance:
-    - [ ] The NBA and NFL each show their last current board. Other days and weeks aren't saved
-    - [ ] The first request asks for the current day or week, not the saved one
-    - [ ] With no connection at opening, it still retries after 2, 4, then 8 seconds
+    - [x] The NBA and NFL each show their last current board. Other days and weeks aren't saved
+    - [x] The first request asks for the current day or week, not the saved one
+    - [x] With no connection at opening, it still retries after 2, 4, then 8 seconds
   - Verify: `node scripts/test-start.mjs`; by hand on both sports
   - Depends on: 6
   - Files: `public/app.js`, `public/saved.js`, `scripts/test-start.mjs`, `public/sw.js` (stamp)

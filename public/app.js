@@ -10,7 +10,7 @@ import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
 import { createRequests, createLoop, labelFor, isOld, refreshMessage } from './fresh.js';
-import { createSaved, makingRoom } from './saved.js';
+import { createSaved, isCurrent, makingRoom } from './saved.js';
 
 // Every file has loaded, so versions can switch again; see index.html and sw.js.
 window.appRunning = true;
@@ -63,8 +63,15 @@ function save(key, value) {
 }
 function newDraft(book = 'FanDuel') { return { book, stake: '', odds: '', payout: '', legs: [] }; }
 function newPicker() { return { query: '', pick: null, market: null, line: '', side: 'over', odds: '', teamAbbr: null }; }
+// Starts from the last board this device showed, if it still counts as today's.
+// date and week stay empty, so the first request asks for whatever is current now.
 function newScores(sport = 'nba') {
-  return { sport, today: null, date: null, week: null, seasonType: null, weekMeta: null, data: null, at: 0, error: null };
+  const last = lastScores.board(sport);
+  const week = last?.data.week;
+  return {
+    sport, today: last?.data.today ?? null, date: null, week: null, seasonType: week?.seasonType ?? null, weekMeta: week ?? null,
+    data: last?.data ?? null, at: last?.at ?? 0, saved: !!last, first: null, error: null,
+  };
 }
 
 // Preferences stay on this device. Bets and pins are saved by sync, which also
@@ -195,10 +202,11 @@ function safely(draw) {
   return (...args) => {
     try { draw(...args); } catch (err) {
       const ids = Object.keys(state.games).filter(lastScores.isOnlySaved);
-      if (!ids.length) throw err;
+      if (!ids.length && !state.scores.saved) throw err;
       console.warn('saved scores dropped', err);
       for (const id of ids) { delete state.games[id]; delete state.gameAt[id]; }
       lastScores.forget();
+      if (state.scores.saved) state.scores = newScores(state.scores.sport);
       draw(...args);
     }
   };
@@ -230,12 +238,17 @@ function scoresQuery() {
 
 async function loadScores() {
   const query = scoresQuery();
+  const plain = !state.scores.date && !state.scores.week;
   let worked = true;
+  let catchingUp = false;
   try {
     const data = await get('scores', `/api/scores?${query}`);
     if (!data || query !== scoresQuery()) return null;   // moved to another day or sport meanwhile
     const s = state.scores;
-    Object.assign(s, { data, at: Date.now(), error: null, today: data.today || s.today });
+    catchingUp = s.saved;
+    Object.assign(s, { data, at: Date.now(), saved: false, error: null, today: data.today || s.today });
+    if (plain) s.first = data;
+    if (isCurrent(data, s.first)) lastScores.keepBoard(data, s.at);
     // Pin the default day or week so later polls ask for it by name.
     if (s.sport === 'nba' && !s.date) s.date = data.date;
     if (s.sport === 'nfl' && data.week) {
@@ -247,7 +260,7 @@ async function loadScores() {
     worked = false;
     if (query === scoresQuery()) state.scores.error = 'Check your connection.';
   }
-  if (state.tab === 'games') renderGames();
+  if (state.tab === 'games') renderGames({ still: catchingUp });
   else if (state.tab === 'game') renderBox();
   return worked;
 }
@@ -307,10 +320,10 @@ async function loadFantasy() {
 // the bet loop, and only while you are looking at them.
 let viewFails = 0;
 
-// A view that has never loaded (laptop just woke, Wi-Fi still joining) retries
-// fast -- 2s, 4s, 8s ... up to 30s -- instead of waiting out its normal cadence.
+// A view with nothing newer than its saved copy (laptop just woke, Wi-Fi still
+// joining) retries fast -- 2s, 4s, 8s ... up to 30s -- instead of waiting out its normal cadence.
 function viewFailed() {
-  if (state.tab === 'games') return !state.scores.data && !!state.scores.error;
+  if (state.tab === 'games') return (!state.scores.data || state.scores.saved) && !!state.scores.error;
   if (state.tab === 'game') return !state.box?.data && !!state.box?.error;
   if (state.tab === 'fantasy') return state.fx.status === 'error' && !state.fx.data;
   return false;
@@ -354,7 +367,7 @@ async function loadStrip() {
   const sport = state.box?.sport;
   if (!sport) return true;
   if (state.scores.sport !== sport) state.scores = newScores(sport);
-  if (state.scores.data && Date.now() - stripAt < 15000) return true;
+  if (state.scores.data && !state.scores.saved && Date.now() - stripAt < 15000) return true;
   stripAt = Date.now();
   return loadScores();
 }
@@ -717,14 +730,17 @@ const renderLive = safely(({ still = false } = {}) => {
   if (!still) animate(view, snap);
 });
 
-function renderGames() {
+const renderGames = safely(({ still = false } = {}) => {
   const view = $('#view');
   const top = view.scrollTop;
   const snap = snapshot(view);
-  view.innerHTML = scoreboardHtml(state.scores, { legCounts: openLegCounts(), pins: state.pins });
-  animate(view, snap);
+  const s = state.scores;
+  // A saved board has its day or week marked, though nothing has been asked for by name yet.
+  const shown = { ...s, date: s.date || s.data?.date, week: s.week || s.data?.week?.number };
+  view.innerHTML = scoreboardHtml(shown, { legCounts: openLegCounts(), pins: state.pins });
+  if (!still) animate(view, snap);
   view.scrollTop = top;
-}
+});
 
 function renderFantasy() {
   const view = $('#view');
@@ -773,7 +789,7 @@ function restoreAnchor(scroller, anchor) {
   if (card) scroller.scrollTop += card.getBoundingClientRect().top - scroller.getBoundingClientRect().top - anchor.offset;
 }
 
-function renderBox() {
+const renderBox = safely(() => {
   const view = $('#view');
   const wide = wideMQ.matches;
   view.classList.toggle('wide', wide);
@@ -825,7 +841,7 @@ function renderBox() {
   const col = view.querySelector('.col-feed');
   if (col) col.scrollTop = colTop;
   restoreAnchor(wide ? col : view, anchor);
-}
+});
 
 // What a settled bet made or lost. A won parlay with a void leg pays its
 // re-priced amount, frozen at settlement; a void or push bet returns the stake.
@@ -1363,11 +1379,11 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (t.dataset.day) {
-    Object.assign(state.scores, { date: t.dataset.day, data: null, error: null });
+    Object.assign(state.scores, { date: t.dataset.day, data: null, saved: false, error: null });
     renderGames(); startView(); return;
   }
   if (t.dataset.week) {
-    Object.assign(state.scores, { week: Number(t.dataset.week), data: null, error: null });
+    Object.assign(state.scores, { week: Number(t.dataset.week), data: null, saved: false, error: null });
     renderGames(); startView(); return;
   }
 

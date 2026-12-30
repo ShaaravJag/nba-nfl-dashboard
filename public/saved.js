@@ -20,6 +20,17 @@ export function sportsDay(now = new Date()) {
   return day.toISOString().slice(0, 10).replaceAll('-', '');
 }
 
+/**
+ * Is this board the one the app opens on? Only that one is worth keeping. `first`
+ * is what a request for no particular week returned: nothing else says which NFL
+ * week is the current one.
+ */
+export function isCurrent(data, first) {
+  if (data.sport === 'nba') return data.date === data.today;
+  return !!first && first.today === data.today
+    && first.week?.number === data.week?.number && first.week?.seasonType === data.week?.seasonType;
+}
+
 /** Deletes every saved score. True if there were any. */
 function forget(storage) {
   const had = KEYS.filter((key) => storage.getItem(key) != null);
@@ -71,7 +82,7 @@ export function createSaved({ storage = localStorage, now = Date.now } = {}) {
     /** The last board of a sport, as { data, at }, or null. An earlier day's would look like today's. */
     board(sport) {
       const { data, at } = read(BOARD_KEYS[sport]);
-      const good = data?.sport === sport && Array.isArray(data.games) && believable(at) && sportsDay(at) === sportsDay(now());
+      const good = data?.sport === sport && Array.isArray(data.games) && data.games.every((g) => g?.state) && believable(at) && sportsDay(at) === sportsDay(now());
       return good ? { data, at } : null;
     },
 

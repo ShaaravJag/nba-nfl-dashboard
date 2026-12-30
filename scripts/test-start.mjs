@@ -4,7 +4,7 @@
 import { mock } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { appFiles, stamp } from './stamp.mjs';
-import { createSaved, makingRoom, sportsDay } from '../public/saved.js';
+import { createSaved, isCurrent, makingRoom, sportsDay } from '../public/saved.js';
 import { sportsDay as serverDay } from '../api/_espn.js';
 import { createSync } from '../public/sync.js';
 import { labelFor } from '../public/fresh.js';
@@ -245,9 +245,19 @@ function reopen(then, now, { storage = createStorage() } = {}) {
   check('The app and the server share one rule', serverDay === sportsDay, true);
 }
 {
+  const nba = (date, today = '20261230') => ({ sport: 'nba', date, today });
+  check("Today's NBA board is the current one, and another day's isn't", [isCurrent(nba('20261230')), isCurrent(nba('20261229'))], [true, false]);
+  check('... nor is one left open past 6am', isCurrent(nba('20261230', '20261231')), false);
+  const nfl = (number, today = '20261230', seasonType = 2) => ({ sport: 'nfl', today, week: { number, seasonType } });
+  check('The NFL week a plain request returned is the current one, and another isn\'t', [isCurrent(nfl(17), nfl(17)), isCurrent(nfl(16), nfl(17))], [true, false]);
+  check('... nor is the same week of the playoffs', isCurrent(nfl(1, '20261230', 3), nfl(1)), false);
+  check('... nor one left open since another day, when the week may have changed', isCurrent(nfl(17, '20261231'), nfl(17)), false);
+  check('... nor any week, before a plain request has been answered', isCurrent(nfl(17), null), false);
+}
+{
   const saved = reopen(NOON, NOON - 5 * MIN);
   check('Scores dated in the future are ignored', [saved.games(), saved.board('nba')], [{ games: {}, gameAt: {} }, null]);
-  for (const [what, text] of [['cut off', '{"games":{"1":{"sta'], ['not scores', '"hello"'], ['empty', 'null'], ['missing their time', JSON.stringify({ games: { 1: GAME }, data: board('nba') })], ['missing their games', JSON.stringify({ at: NOON, gameAt: { 1: NOON }, data: {} })], ['the wrong shape', JSON.stringify({ at: NOON, games: { 1: 'x' }, gameAt: { 1: NOON }, data: { sport: 'nba', games: 'x' } })]]) {
+  for (const [what, text] of [['cut off', '{"games":{"1":{"sta'], ['not scores', '"hello"'], ['empty', 'null'], ['missing their time', JSON.stringify({ games: { 1: GAME }, data: board('nba') })], ['missing their games', JSON.stringify({ at: NOON, gameAt: { 1: NOON }, data: {} })], ['the wrong shape', JSON.stringify({ at: NOON, games: { 1: 'x' }, gameAt: { 1: NOON }, data: { sport: 'nba', games: 'x' } })], ['missing a game', JSON.stringify({ at: NOON, games: { 1: null }, gameAt: { 1: NOON }, data: { sport: 'nba', games: [null] } })]]) {
     const storage = createStorage();
     reopen(NOON, NOON, { storage });
     for (const key of storage.items.keys()) storage.items.set(key, text);
