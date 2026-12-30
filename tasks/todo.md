@@ -42,17 +42,17 @@ isn't listed each time.
   - Files: `public/home.js` (new), `public/scores.js`, `scripts/test-home.mjs`
   - Size: M
 
-- [ ] **Task 3: Home as a new tab**
+- [x] **Task 3: Home as a new tab**
   - The app still opens on Live.
   - Acceptance:
-    - [ ] Both sports load, refresh and retry separately, at the pace in the spec, and stop when you
+    - [x] Both sports load, refresh and retry separately, at the pace in the spec, and stop when you
           leave Home or hide the app
-    - [ ] The last scores of both sports show at once, with their real age. Ones that can't be drawn
+    - [x] The last scores of both sports show at once, with their real age. Ones that can't be drawn
           are dropped
-    - [ ] The header gives the oldest age on screen, and only the sport that's out of date gets grey
+    - [x] The header gives the oldest age on screen, and only the sport that's out of date gets grey
           dots. The refresh button covers both
-    - [ ] Pinning works on Home, and pins from another device show up
-    - [ ] Left open past 6am Eastern, Home moves to the new day
+    - [x] Pinning works on Home, and pins from another device show up
+    - [x] Left open past 6am Eastern, Home moves to the new day
   - Verify: `node scripts/test-home.mjs`; by hand with one sport slow, stuck, failing or empty
   - Depends on: 2
   - Files: `public/app.js`, `public/home.js`, `public/index.html`, `public/styles.css`,

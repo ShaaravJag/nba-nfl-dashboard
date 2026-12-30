@@ -2,7 +2,8 @@
 // missing, and announces each change to a bet once. Nothing here uses the network.
 import { readFile } from 'node:fs/promises';
 import { scoreboardHtml, boxScoreHtml, otherGamesHtml } from '../public/scores.js';
-import { gamesHtml, isToday, todaysGames } from '../public/home.js';
+import { gamesHtml, isToday, nextTry, onHome, todaysGames } from '../public/home.js';
+import { isOld, labelFor, refreshMessage } from '../public/fresh.js';
 import { sportsDay } from '../public/saved.js';
 
 let failures = 0;
@@ -110,6 +111,40 @@ const local = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString
   check('"No NFL games today" survives one failed refresh', says(draw(board('nba', NBA), none(MIN, 'down'))), ['b1', 'No NFL games today.']);
   check('... but not once the answer is out of date', says(draw(board('nba', NBA), none(4 * MIN, 'down'))), ["Couldn't load NFL games. Retrying.", 'b1']);
   check('Old scores stay on screen when a refresh fails', says(draw(board('nba', NBA, { at: NOW - 60 * MIN, error: 'down' }), board('nfl', WEEK))), ['sun', 'b1', 'sunNight']);
+}
+
+// ---------------------------------------------------------- how often each sport is asked for
+{
+  const live = board('nfl', WEEK.map((g) => ({ ...g, state: g.id === 'sun' ? 'in' : 'pre' })));
+  check('Every 10 seconds with one of its games live, otherwise every minute', [nextTry(live), nextTry(board('nfl', WEEK))], [10000, 60000]);
+  check("A live game from another day doesn't count", nextTry(board('nfl', [game('x', 'nfl', 'in', '2027-01-02T18:00Z')])), 60000);
+  const failing = (b) => [0, 1, 2, 3, 4, 9].map((fails) => nextTry({ ...b, error: 'down', fails }) / 1000);
+  check('With nothing loaded it tries again after 2, 4, 8 and 16 seconds, then every 30', failing(EMPTY), [2, 4, 8, 16, 30, 30]);
+  check('... and the same with only a saved copy', failing({ ...live, saved: true }), [2, 4, 8, 16, 30, 30]);
+  check('... but at the usual pace if it has loaded since opening', failing(live), [10, 10, 10, 10, 10, 10]);
+}
+
+// ---------------------------------------------------------- how old Home is
+{
+  const nbaLive = [game('b1', 'nba', 'in', '2027-01-03T18:00Z')];
+  const nflLive = [game('f1', 'nfl', 'in', '2027-01-03T18:00Z')];
+  const label = (nba, nfl) => labelFor(onHome({ nba, nfl }), NOW).text;
+  const old = (nba, nfl) => onHome({ nba, nfl }).filter((t) => isOld(t, NOW)).map((t) => t.where);
+  const aged = (sport, games, min) => board(sport, games, { at: NOW - min * MIN });
+  check('Both current: Live', label(board('nba', nbaLive), board('nfl', nflLive)), 'Live');
+  check('One old: its age', label(board('nba', nbaLive), aged('nfl', nflLive, 4)), '4 min old');
+  check('... and only its games are marked old', old(board('nba', nbaLive), aged('nfl', nflLive, 4)), ['.gtile[data-open-game^="nfl:"]']);
+  check('Both old: the older one', label(aged('nba', nbaLive, 9), aged('nfl', nflLive, 4)), '9 min old');
+  check("A sport with no games on screen doesn't count", label(board('nba', nbaLive), aged('nfl', [], 60)), 'Live');
+  check("Nor does its live game from another day", label(board('nba', NBA), board('nfl', [game('x', 'nfl', 'in', '2027-01-02T18:00Z')])), 'Up to date');
+  check('Nothing loaded: no label', label(EMPTY, EMPTY), '');
+
+  const both = onHome({ nba: board('nba', nbaLive), nfl: aged('nfl', nflLive, 4) });
+  const message = (result) => refreshMessage({ bets: true, sync: true, ...result }, both, NOW);
+  check('The refresh button says which sport failed, when the other worked', message({ screen: 'NFL games' }), "Refreshed, but NFL games didn't update.");
+  check('... and when both failed, how old the scores are', message({ screen: false }), "Couldn't refresh. Scores are 4 min old.");
+  check('... and still speaks up for bets and sync', [message({ screen: true, bets: false }), message({ screen: true, sync: false })],
+    ["Refreshed, but your bets didn't update.", "Refreshed, but your bets didn't sync."]);
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);

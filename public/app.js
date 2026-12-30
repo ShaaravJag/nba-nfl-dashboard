@@ -9,7 +9,8 @@ import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
-import { createRequests, createLoop, labelFor, isOld, refreshMessage } from './fresh.js';
+import { SPORTS, gamesHtml, nextTry, onHome } from './home.js';
+import { createRequests, createLoop, labelFor, isOld, refreshMessage, thing } from './fresh.js';
 import { createSaved, isCurrent, makingRoom } from './saved.js';
 
 // Every file has loaded, so versions can switch again; see index.html and sw.js.
@@ -48,6 +49,7 @@ const state = {
   draft: newDraft(prefs.book),
   picker: newPicker(),
   scores: newScores(prefs.scoresSport),
+  home: { nba: newBoard('nba'), nfl: newBoard('nfl') },   // both sports' current boards, for Home
   box: null,          // { sport, id, data, side, from, pushed, scrollTop, error }: the last box score opened
   gamesView: 'list',  // what the Games tab shows when you come back to it: 'list', 'game' or 'fantasy'
   // Fantasy matchups. prev holds each player's last points, so a rise flashes.
@@ -74,6 +76,12 @@ function newScores(sport = 'nba') {
   };
 }
 
+// A sport's current board on Home. fails counts tries in a row with nothing newer than a saved copy.
+function newBoard(sport) {
+  const last = lastScores.board(sport);
+  return { data: last?.data ?? null, at: last?.at ?? 0, saved: !!last, error: null, fails: 0 };
+}
+
 // Preferences stay on this device. Bets and pins are saved by sync, which also
 // sends them on; pass push: false when only a preference changed.
 function persist({ push = true } = {}) {
@@ -91,7 +99,7 @@ function freshPins(pins) {
 
 // The other tabs show no bets or pins, and redrawing them would clear whatever
 // you're typing there.
-const SHOWS_BETS = ['live', 'games', 'game', 'history'];
+const SHOWS_BETS = ['home', 'live', 'games', 'game', 'history'];
 
 const sync = createSync({
   getLocal: () => ({ bets: state.bets, pins: state.pins }),
@@ -202,10 +210,12 @@ function safely(draw) {
   return (...args) => {
     try { draw(...args); } catch (err) {
       const ids = Object.keys(state.games).filter(lastScores.isOnlySaved);
-      if (!ids.length && !state.scores.saved) throw err;
+      const boards = SPORTS.filter((s) => state.home[s].saved);
+      if (!ids.length && !boards.length && !state.scores.saved) throw err;
       console.warn('saved scores dropped', err);
       for (const id of ids) { delete state.games[id]; delete state.gameAt[id]; }
       lastScores.forget();
+      for (const s of boards) state.home[s] = newBoard(s);
       if (state.scores.saved) state.scores = newScores(state.scores.sport);
       draw(...args);
     }
@@ -225,6 +235,41 @@ function pollInterval() {
 }
 
 const betLoop = createLoop(poll, pollInterval);
+
+// ---------------------------------------------------------------- home
+
+/** The current board of either sport: what Home shows, and what's kept for the next opening. */
+function keepBoard(data, at) {
+  Object.assign(state.home[data.sport], { data, at, saved: false, error: null, fails: 0 });
+  lastScores.keepBoard(data, at);
+}
+
+// Always asks for whatever is current, never a day by name, so a Home left open
+// moves on to the new day by itself.
+async function loadBoard(sport) {
+  let worked = true;
+  let catchingUp = false;
+  try {
+    const data = await get(`home-${sport}`, `/api/scores?sport=${sport}`);
+    if (!data) return null;
+    catchingUp = state.home[sport].saved;
+    keepBoard(data, Date.now());
+  } catch (err) {
+    console.warn(`${sport} scores failed`, err);
+    worked = false;
+    state.home[sport].error = 'failed';
+  }
+  if (state.tab === 'home') renderHome({ still: catchingUp });
+  return worked;
+}
+
+// Each sport has its own timer, so one that's stuck can't slow the other.
+const homeLoops = SPORTS.map((sport) => createLoop(() => loadBoard(sport), () => {
+  if (document.hidden || state.tab !== 'home') return null;
+  const ms = nextTry(state.home[sport]);
+  state.home[sport].fails++;
+  return ms;
+}));
 
 // ---------------------------------------------------------------- games + box score
 
@@ -248,7 +293,7 @@ async function loadScores() {
     catchingUp = s.saved;
     Object.assign(s, { data, at: Date.now(), saved: false, error: null, today: data.today || s.today });
     if (plain) s.first = data;
-    if (isCurrent(data, s.first)) lastScores.keepBoard(data, s.at);
+    if (isCurrent(data, s.first)) keepBoard(data, s.at);
     // Pin the default day or week so later polls ask for it by name.
     if (s.sport === 'nba' && !s.date) s.date = data.date;
     if (s.sport === 'nfl' && data.week) {
@@ -374,7 +419,18 @@ async function loadStrip() {
 
 // Entering a view fetches straight away, then settles into its own cadence.
 const viewLoop = createLoop(refreshView, viewDelay);
-const startView = () => viewLoop.start();
+function stopView() {
+  viewLoop.stop();
+  for (const loop of homeLoops) loop.stop();
+}
+async function startView() {
+  stopView();
+  if (state.tab !== 'home') return viewLoop.start();
+  const worked = await Promise.all(homeLoops.map((loop) => loop.start()));
+  if (worked.includes(null)) return null;
+  const failed = SPORTS.filter((sport, i) => !worked[i]);
+  return failed.length === 1 ? `${failed[0].toUpperCase()} games` : !failed.length;
+}
 
 // The refresh button: what's on screen, plus your bets and sync.
 let refreshes = 0;
@@ -393,7 +449,7 @@ async function refreshAll() {
     // Tapped again, or moved to another tab: this result is no longer the news.
     if (mine !== refreshes || tab !== state.tab) return;
     const screen = tab === 'live' ? (openLegCounts().size ? bets : undefined)
-      : ['games', 'game', 'fantasy', 'add'].includes(tab) ? view : undefined;
+      : ['home', 'games', 'game', 'fantasy', 'add'].includes(tab) ? view : undefined;
     const message = refreshMessage({ screen, bets, sync: synced }, onScreen());
     if (message) toast(message);
   } finally {
@@ -426,11 +482,9 @@ function trackedFor(eventId) {
 
 // Everything on screen that can go out of date, as fresh.js wants it, and where
 // to find it. Screens without scores have nothing.
-const thing = (where, at, games) => ({
-  where, at, live: games.some((g) => g.state === 'in'), final: games.length > 0 && games.every((g) => g.state === 'post'),
-});
 function onScreen() {
   const { scores, box, fx } = state;
+  if (state.tab === 'home') return onHome(state.home);
   if (state.tab === 'live') {
     return [...openLegCounts().keys()].filter((id) => state.games[id])
       .map((id) => thing(`[data-age="${id}"]`, state.gameAt[id], [state.games[id]]));
@@ -515,7 +569,8 @@ function render() {
   // A box score and the fantasy view live under Games.
   const tab = state.tab === 'game' || state.tab === 'fantasy' ? 'games' : state.tab;
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
-  if (state.tab === 'live') renderLive();
+  if (state.tab === 'home') renderHome();
+  else if (state.tab === 'live') renderLive();
   else if (state.tab === 'games') renderGames();
   else if (state.tab === 'game') renderBox();
   else if (state.tab === 'fantasy') renderFantasy();
@@ -728,6 +783,25 @@ const renderLive = safely(({ still = false } = {}) => {
     </div>
     ${open.map(betHtml).join('')}`;
   if (!still) animate(view, snap);
+});
+
+// Home is updated from several places, each on its own timer. A part is only
+// redrawn if it changed, so they don't cut each other's animations short.
+const drawn = new WeakMap();   // part -> the HTML it was last given
+function redraw(part, html, still) {
+  if (drawn.get(part) === html) return;
+  const snap = snapshot(part);
+  part.innerHTML = html;
+  drawn.set(part, html);
+  if (!still) animate(part, snap);
+}
+
+const renderHome = safely(({ still = false } = {}) => {
+  const view = $('#view');
+  const games = gamesHtml(state.home, { legCounts: openLegCounts(), pins: state.pins });
+  if (!$('.home-games', view)) view.innerHTML = '<div class="home-games"></div>';
+  redraw($('.home-games', view), games, still);
+  checkAge();   // new scores can look the same as the old ones, but they aren't as old
 });
 
 const renderGames = safely(({ still = false } = {}) => {
@@ -1166,7 +1240,7 @@ function toast(msg) {
   node._t = setTimeout(() => node.classList.remove('show'), 2600);
 }
 
-const TABS = ['live', 'games', 'fantasy', 'add', 'history', 'settings'];
+const TABS = ['home', 'live', 'games', 'fantasy', 'add', 'history', 'settings'];
 const FEED_STEP = 80;     // plays per page of the feed
 
 // A new game opens on the kind of tab you used last: the feed (REAL's default)
@@ -1310,7 +1384,7 @@ document.addEventListener('click', async (ev) => {
     const key = pin.dataset.pin;
     if (state.pins[key]) delete state.pins[key]; else state.pins[key] = Date.now();
     persist();
-    renderGames();
+    render();
     return;
   }
   if (t.dataset.openGame) {
@@ -1342,6 +1416,7 @@ document.addEventListener('click', async (ev) => {
     // Back to the loading placeholders while it tries again.
     viewFails = 0;
     if (state.tab === 'add') { startView(); return; }
+    if (state.tab === 'home') for (const s of SPORTS) Object.assign(state.home[s], { error: null, fails: 0 });
     if (state.tab === 'games') state.scores.error = null;
     if (state.tab === 'game' && state.box) state.box.error = null;
     if (state.tab === 'fantasy' && !state.fx.data) Object.assign(state.fx, { status: 'loading', message: '' });
@@ -1584,10 +1659,14 @@ document.addEventListener('keydown', (ev) => {
 });
 
 // Back online: catch up straight away rather than at the next timer.
-window.addEventListener('online', () => { viewFails = 0; sync.now(); betLoop.start(); startView(); });
+window.addEventListener('online', () => {
+  viewFails = 0;
+  for (const s of SPORTS) state.home[s].fails = 0;
+  sync.now(); betLoop.start(); startView();
+});
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { viewLoop.stop(); switchVersion().catch(() => {}); return; }
+  if (document.hidden) { stopView(); switchVersion().catch(() => {}); return; }
   checkAge(); sync.now(); betLoop.start(); startView();
   arrived = { at: Date.now(), touched: false };
   switchVersion().catch(() => {});

@@ -3,7 +3,7 @@
 // app.js owns fetching, timing and state.
 
 import { sportsDay } from './saved.js';
-import { isOld } from './fresh.js';
+import { isOld, thing } from './fresh.js';
 import { gridHtml, skeletonGrid, unscheduled } from './scores.js';
 
 export const SPORTS = ['nba', 'nfl'];
@@ -18,6 +18,21 @@ export function isToday(g, today) {
 
 /** Today's games on a sport's board: { data, at, saved, error }, with data null until it loads. */
 export const todaysGames = ({ data }) => (data ? data.games.filter((g) => isToday(g, data.today)) : []);
+
+const hasNothingNew = (board) => !!board.error && (!board.data || board.saved);
+
+/**
+ * How long to wait before asking for a sport again, in ms. With nothing newer
+ * than its saved copy it retries fast; `fails` counts those tries so far.
+ */
+export function nextTry(board) {
+  if (hasNothingNew(board)) return Math.min(30000, 2000 * 2 ** (board.fails || 0));
+  return todaysGames(board).some((g) => g.state === 'in') ? 10000 : 60000;
+}
+
+/** What's on Home that can go out of date, as fresh.js wants it. Each sport arrives by itself. */
+export const onHome = (boards) => SPORTS.filter((s) => todaysGames(boards[s]).length)
+  .map((s) => thing(`.gtile[data-open-game^="${s}:"]`, boards[s].at, todaysGames(boards[s])));
 
 /** "Thursday, 8:15 PM", or '' if the board has no later game with a time. */
 function nextStart({ data }) {

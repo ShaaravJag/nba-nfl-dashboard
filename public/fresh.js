@@ -74,9 +74,13 @@ export function ageText(ms) {
 
 /**
  * A thing is anything on screen that arrived in one answer: { at, live, final },
- * with `at` the moment it arrived. Finished games no longer change, so they
- * never go out of date.
+ * with `at` the moment it arrived and `where` a selector that finds it. Finished
+ * games no longer change, so they never go out of date.
  */
+export const thing = (where, at, games) => ({
+  where, at, live: games.some((g) => g.state === 'in'), final: games.length > 0 && games.every((g) => g.state === 'post'),
+});
+
 export function isOld(thing, now = Date.now()) {
   return !thing.final && ageOf(thing, now) >= (thing.live ? LIVE_LIMIT : IDLE_LIMIT);
 }
@@ -92,14 +96,16 @@ export function labelFor(things, now = Date.now()) {
 /**
  * What the refresh button says once it's done. screen, bets and sync are true
  * if they worked, false if not, and null if a newer request took over. screen
- * is left out when there was nothing on screen to load.
+ * is left out when there was nothing on screen to load, and names the part that
+ * failed if the rest of the screen worked.
  */
 export function refreshMessage({ screen, bets, sync }, things, now = Date.now()) {
   if (screen === null) return '';
-  const failed = bets === false ? 'update' : sync === false ? 'sync' : '';
+  const failed = typeof screen === 'string' ? `${screen} didn't update`
+    : bets === false ? "your bets didn't update" : sync === false ? "your bets didn't sync" : '';
   if (screen === false || (screen === undefined && failed)) {
     const ages = things.filter((t) => !t.final).map((t) => ageOf(t, now));
     return `Couldn't refresh.${ages.length ? ` Scores are ${ageText(Math.max(...ages))} old.` : ''}`;
   }
-  return failed ? `Refreshed, but your bets didn't ${failed}.` : 'Refreshed';
+  return failed ? `Refreshed, but ${failed}.` : 'Refreshed';
 }

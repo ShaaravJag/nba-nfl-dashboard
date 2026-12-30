@@ -35,6 +35,7 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/></symbol>
   <symbol id="i-live" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
   <symbol id="i-games" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -62,6 +63,7 @@
 
 <nav class="tabbar">
   <div class="tabbar-in">
+    <button class="tab" data-tab="home"><svg class="i"><use href="#i-home"/></svg>Home</button>
     <button class="tab active" data-tab="live"><svg class="i"><use href="#i-live"/></svg>Live</button>
     <button class="tab" data-tab="games"><svg class="i"><use href="#i-games"/></svg>Games</button>
     <button class="tab add" data-tab="add"><svg class="i"><use href="#i-plus"/></svg>Add bet</button>
