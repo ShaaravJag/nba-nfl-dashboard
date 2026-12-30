@@ -163,8 +163,8 @@ isn't listed each time.
 ### Checkpoint C: ready to ship
 
 - [x] Review the full diff
-- [ ] Ask before pushing to `main`, which deploys
-- [ ] After deploying, compare the live files with the tested ones, without opening the app
+- [x] Ask before pushing to `main`, which deploys
+- [x] After deploying, compare the live files with the tested ones, without opening the app
 - [ ] On your iPhone: open the app twice, check that Home shows and scrolls well, then turn on
       airplane mode and check it still opens. This also covers the check left from `faster-start`
 - [ ] Open it twice on every other device. This also finishes the last step of `safe-sync`,
