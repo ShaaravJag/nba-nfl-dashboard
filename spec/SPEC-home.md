@@ -23,7 +23,8 @@ Checked on 2026-12-30 with the current app and real scores.
 - **NFL games with no time yet say "12:00 AM".** ESPN lists them at midnight. All 16 games of week
   18 look like this now.
 - **A losing bet makes no sound.** The app has a low sound and a red flash for it, but the bet has
-  already left Live by the time they would play. It just disappears.
+  already left Live by the time they would play. It just disappears. So does a bet that wins at the
+  final whistle.
 - **It's still called Bet Tracker**, though it's mostly scores.
 
 ## Tech Stack
@@ -45,7 +46,9 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node    # every suite at once
 
 ```
 public/home.js            New: which games are today's, and the HTML for Home
-public/app.js             Loads both sports for Home; opens on it; one place notices a leg changing
+public/app.js             Loads both sports for Home; opens on it; plays sounds and shows messages
+public/markets.js         One function that notices a leg or bet changed
+public/ui.js              Holds a redraw until a click is finished
 public/scores.js          Tiles: the star, "TBD", and an NBA/NFL tag for Home
 public/styles.css         Wide layout for Home and Games; the bets strip; the star
 public/index.html         The Home tab, the new name, home.js in the list of files
@@ -94,8 +97,10 @@ When there's less to show:
 - Tapping a card opens Live.
 - When a leg hits, its card flashes green and the usual sound plays. Without this, leaving the app
   open on its first screen would lose the sound you get today.
-- When a bet loses, the low sound plays and a message names it, like "2-leg parlay lost", because
-  the bet moves to History at that moment. This happens on Home and on Live.
+- When a bet wins or loses, its sound plays and a message names it, like "2-leg parlay lost",
+  because the bet moves to History at that moment. A pushed or voided bet gets a message and no
+  sound.
+- On screens that show no bets, a short message replaces the flash, like "Damian Lillard hit".
 - Each change is announced once, on whichever screen you're on. Changes that happened while the app
   was closed stay silent, as now. The sound setting still applies.
 
@@ -107,6 +112,8 @@ When there's less to show:
 - The header shows the age of the oldest thing on screen: NBA games, NFL games or bets. Only the
   part that's out of date gets grey dots. A sport with no games on screen doesn't count.
 - The refresh button covers both sports, bets and sync, and says so if something failed.
+- An update never swallows a click. On a laptop today, a click does nothing if the scores redraw
+  while the button is down. Live, Games and box scores get the same fix.
 - The last scores of both sports show as soon as the app opens, under the same rules as Games.
 
 ### 4. Laptops use their width
@@ -168,14 +175,15 @@ Each is a test in `scripts/test-home.mjs` unless marked otherwise.
 - [ ] The next NFL game is named only when the week still has one.
 - [ ] The strip has one card per open bet and none for settled bets. With no open bets it's absent.
 - [ ] The header's age is the oldest of what's on screen, and only that part is marked old.
-- [ ] A leg hitting or a bet losing is announced once, and never for something only a saved score
-      shows.
+- [ ] A leg hitting, or a bet winning or losing, is announced once, and never for something only a
+      saved score shows.
 - [ ] By hand: the app opens on Home, and links straight to other tabs and box scores still work.
 - [ ] By hand: with one sport stuck, the other loads and keeps refreshing at its own pace.
 - [ ] By hand: with 1 second per request, Home shows the last scores within 0.5 seconds and new ones
       within 1.5.
 - [ ] By hand: left open past 6am Eastern, Home moves to the new day.
 - [ ] By hand: Back from a box score returns to the same place on Home, and pinning works there.
+- [ ] By hand: pressing, an update arriving, then releasing still opens the game.
 - [ ] By hand: at 375 and 390 pixels wide the header fits on one line and all five tabs fit. At 1024,
       1280 and 1440, Home and Games show five tiles per row with no team name cut off.
 - [ ] By hand: the star is in the bottom right corner on Home and Games.
@@ -209,8 +217,8 @@ Each is a test in `scripts/test-home.mjs` unless marked otherwise.
    extra request every 10 seconds per open device. Five people watching 16 hours of NFL a week each
    would add about 125,000 requests a month. Vercel's free plan includes 1,000,000, and going over
    pauses the site rather than charging you.
-3. **Legs and bets are announced on Home too, and losing bets get their sound back.** The alternative
-   is a quiet Home, with sounds only on Live.
+3. **Legs and bets are announced on every screen, and losing bets get their sound back.** The
+   alternative is a quiet Home, with sounds only on Live.
 4. **Games gets the wide layout as well as Home**, since both use the same tiles.
 5. **Home comes first in the tab bar, and Live keeps its name.** "Live" could be confusing now that
    Home shows live games. "Bets" would be clearer, but you asked for the three bet tabs to stay as

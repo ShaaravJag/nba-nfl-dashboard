@@ -14,11 +14,11 @@ isn't listed each time.
 
 ## Phase 1: Home
 
-- [ ] **Task 1: Fix the tiles**
+- [x] **Task 1: Fix the tiles**
   - Also adds the approved additions to the spec.
   - Acceptance:
-    - [ ] The star on a pinned game is in the bottom right corner, with no blue square
-    - [ ] A game with no time yet says "TBD" on its tile, in the strip above a box score, and in the
+    - [x] The star on a pinned game is in the bottom right corner, with no blue square
+    - [x] A game with no time yet says "TBD" on its tile, in the strip above a box score, and in the
           box score's header
   - Verify: `node scripts/test-home.mjs`; by hand on Games, with a pinned game and week 18
   - Depends on: none

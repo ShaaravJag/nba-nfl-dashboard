@@ -39,9 +39,13 @@ function startTime(iso) {
   return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
 }
 
+/** ESPN lists a game with no time yet at midnight Eastern, with "TBD" where the time would be. */
+export const unscheduled = (g) => g.state === 'pre' && /\bTBD\b/.test(g.statusDetail || '');
+
 // ESPN writes "5:49 - 2nd"; REAL writes "5:49 2nd". Halftime, end-of-quarter
 // and overtime labels pass straight through.
 function statusText(g) {
+  if (unscheduled(g)) return 'TBD';
   if (g.state === 'pre') return startTime(g.start) || g.statusDetail || '';
   if (g.state === 'post') return g.statusDetail || 'Final';
   return String(g.statusDetail || '').replace(' - ', ' ');
@@ -90,7 +94,7 @@ function tileHtml(g, legs, pinned) {
   if (pre && oddsText(g.odds).length) foot.push(`<span class="gt-odds">${oddsText(g.odds).map(esc).join(' &middot; ')}</span>`);
   if (legs) foot.push(`<span class="gt-bets">${legs} leg${legs === 1 ? '' : 's'}</span>`);
   // Pinning lives inside the tile but must not open the game (see app.js).
-  foot.push(`<span class="gt-pin${pinned ? ' on' : ''}" role="button" data-pin="${esc(pinKey(g))}" aria-label="${pinned ? 'Unpin' : 'Pin'} game">${icon('star', pinned ? 'fill' : '')}</span>`);
+  foot.push(`<span class="gt-pin${pinned ? ' on' : ''}" role="button" data-pin="${esc(pinKey(g))}" aria-label="${pinned ? 'Unpin' : 'Pin'} game">${icon('star', pinned ? 'solid' : '')}</span>`);
   const clock = g.state === 'in' ? `<span class="live-dot"></span>${esc(statusText(g))}` : esc(statusText(g));
   return `<button class="gtile ${esc(g.state)}${legs ? ' tracked' : ''}${pinned ? ' pinned' : ''}${g.redZone ? ' redzone' : ''}" data-open-game="${esc(g.sport)}:${esc(g.id)}">
     <div class="gt-clock">${clock}</div>
