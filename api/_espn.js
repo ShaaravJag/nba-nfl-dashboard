@@ -3,6 +3,8 @@
 import { minutesRemaining } from '../public/markets.js';
 import { buildFeed } from './_feed.js';
 
+export { sportsDay } from '../public/saved.js';
+
 export const SPORTS = {
   nba: { path: 'basketball/nba', periods: 4, periodName: 'Q', label: 'NBA' },
   nfl: { path: 'football/nfl', periods: 4, periodName: 'Q', label: 'NFL' },
@@ -29,14 +31,6 @@ export const summaryUrl = (sport, eventId) => `${base(sport)}/summary?event=${en
 export const scoreboardUrl = (sport, date) => `${base(sport)}/scoreboard${date ? `?dates=${date}&limit=100` : '?limit=100'}`;
 export const weekUrl = (sport, week, seasonType = 2) => `${base(sport)}/scoreboard?seasontype=${seasonType}&week=${week}&limit=100`;
 export const rosterUrl = (sport, teamId) => `${base(sport)}/teams/${teamId}/roster`;
-
-// The sports day rolls over at 6am Eastern, so a 1am box score still belongs to
-// the previous night's slate.
-export function sportsDay(now = new Date()) {
-  const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-  if (et.getHours() < 6) et.setDate(et.getDate() - 1);
-  return `${et.getFullYear()}${String(et.getMonth() + 1).padStart(2, '0')}${String(et.getDate()).padStart(2, '0')}`;
-}
 
 // --- stat normalization -------------------------------------------------
 

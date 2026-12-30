@@ -65,13 +65,13 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `public/app.js`, `public/sw.js` (stamp)
   - Size: S
 
-- [ ] **Task 5: Rules for saved scores**
+- [x] **Task 5: Rules for saved scores**
   - Acceptance:
-    - [ ] Saved scores keep the time they arrived. Damaged or future-dated ones are ignored
-    - [ ] A board saved before 6am Eastern isn't shown after it. The shared rule matches the
+    - [x] Saved scores keep the time they arrived. Damaged or future-dated ones are ignored
+    - [x] A board saved before 6am Eastern isn't shown after it. The shared rule matches the
           current one for every hour of a year
-    - [ ] With storage full, saved scores are deleted and the bet is saved
-    - [ ] A game counts as saved until a newer answer arrives, and saved games never settle a bet
+    - [x] With storage full, saved scores are deleted and the bet is saved
+    - [x] A game counts as saved until a newer answer arrives, and saved games never settle a bet
   - Verify: `node scripts/test-start.mjs`
   - Depends on: 1
   - Files: `public/saved.js` (new), `api/_espn.js`, `scripts/test-start.mjs`, `public/sw.js`

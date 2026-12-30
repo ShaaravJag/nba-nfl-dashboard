@@ -1,8 +1,13 @@
-// Proves the app opens from its saved copy, and never from a mix of versions.
-// Runs the real sw.js in a pretend browser; nothing here uses the network.
+// Proves the app opens from its saved copy, never from a mix of versions, and
+// that the last scores it shows meanwhile are only ever for looking at. Runs the
+// real sw.js in a pretend browser; nothing here uses the network.
 import { mock } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { appFiles, stamp } from './stamp.mjs';
+import { createSaved, makingRoom, sportsDay } from '../public/saved.js';
+import { sportsDay as serverDay } from '../api/_espn.js';
+import { createSync } from '../public/sync.js';
+import { labelFor } from '../public/fresh.js';
 
 let failures = 0;
 function check(label, actual, expected) {
@@ -183,6 +188,102 @@ for (const [what, trouble] of [['fails', 'fail'], ['is missing', 404], ['is stil
   const name = (map) => stamp(SOURCE, map).match(/VERSION = '(.+)'/)[1];
   check('Changing any one file makes a new version', Object.keys(files).filter((p) => name({ ...files, [p]: `${files[p]} ` }) === name(files)), []);
   check('Stamping twice changes nothing', stamp(stamp(SOURCE, files), files) === stamp(SOURCE, files), true);
+}
+
+// --------------------------------------------------------------- saved scores
+
+/** localStorage with room for `limit` characters. */
+function createStorage(limit = Infinity) {
+  const items = new Map();
+  const size = () => [...items].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  return {
+    items,
+    getItem: (k) => items.get(k) ?? null,
+    removeItem: (k) => void items.delete(k),
+    setItem(k, v) {
+      if (size() - (items.has(k) ? k.length + items.get(k).length : 0) + k.length + v.length > limit) throw new Error('QuotaExceededError');
+      items.set(k, String(v));
+    },
+  };
+}
+const MIN = 60 * 1000;
+const at = (text) => Date.parse(text);
+const NOON = at('2026-12-30T12:00:00-05:00');
+const GAME = { id: '1', state: 'in', home: { score: 70 }, away: { score: 66 }, players: {} };
+const board = (sport, extra = {}) => ({ sport, games: [{ id: '1', state: 'in' }], today: '20261230', ...extra });
+/** The app closed at `then` having shown these, and opened again at `now`. */
+function reopen(then, now, { storage = createStorage() } = {}) {
+  const before = createSaved({ storage, now: () => then });
+  before.keepGames({ 1: GAME }, { 1: then });
+  before.keepBoard(board('nba'), then);
+  before.keepBoard(board('nfl'), then);
+  return createSaved({ storage, now: () => now });
+}
+{
+  const saved = reopen(NOON, NOON + 25 * MIN);
+  const { games, gameAt } = saved.games();
+  check('Reopening gives back the last scores of open bets', games, { 1: GAME });
+  check('... with the time they arrived, so the label shows their real age', labelFor([{ at: gameAt[1], live: true }], NOON + 25 * MIN), { is: 'old', text: '25 min old' });
+  check('Reopening gives back each sport its own board, with its time', ['nba', 'nfl'].map((s) => [saved.board(s).data.sport, saved.board(s).at === NOON]), [['nba', true], ['nfl', true]]);
+  check('Nothing saved means nothing to show', [createSaved({ storage: createStorage() }).games(), createSaved({ storage: createStorage() }).board('nba')], [{ games: {}, gameAt: {} }, null]);
+}
+{
+  const late = at('2026-12-31T01:30:00-05:00');
+  check("At 5:59am Eastern, last night's board still shows", reopen(late, at('2026-12-31T05:59:00-05:00')).board('nba')?.at, late);
+  check('... at 6:00am it does not', reopen(late, at('2026-12-31T06:00:00-05:00')).board('nba'), null);
+  check("... but an open bet keeps its last scores, however old", Object.keys(reopen(late, late + 3 * 24 * 60 * MIN).games().games), ['1']);
+  check("Yesterday's board does not show at the same time today", reopen(NOON, NOON + 24 * 60 * MIN).board('nfl'), null);
+
+  // The way the server has always worked it out, which not every browser can do.
+  const before = (now) => {
+    const et = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    if (et.getHours() < 6) et.setDate(et.getDate() - 1);
+    return `${et.getFullYear()}${String(et.getMonth() + 1).padStart(2, '0')}${String(et.getDate()).padStart(2, '0')}`;
+  };
+  const hours = Array.from({ length: 366 * 24 }, (_, h) => new Date(at('2026-08-01T00:30:00Z') + h * 60 * MIN));
+  check('The sports day is the same as before for every hour of a year', hours.filter((t) => sportsDay(t) !== before(t)).length, 0);
+  check('The app and the server share one rule', serverDay === sportsDay, true);
+}
+{
+  const saved = reopen(NOON, NOON - 5 * MIN);
+  check('Scores dated in the future are ignored', [saved.games(), saved.board('nba')], [{ games: {}, gameAt: {} }, null]);
+  for (const [what, text] of [['cut off', '{"games":{"1":{"sta'], ['not scores', '"hello"'], ['empty', 'null'], ['missing their time', JSON.stringify({ games: { 1: GAME }, data: board('nba') })], ['missing their games', JSON.stringify({ at: NOON, gameAt: { 1: NOON }, data: {} })], ['the wrong shape', JSON.stringify({ at: NOON, games: { 1: 'x' }, gameAt: { 1: NOON }, data: { sport: 'nba', games: 'x' } })]]) {
+    const storage = createStorage();
+    reopen(NOON, NOON, { storage });
+    for (const key of storage.items.keys()) storage.items.set(key, text);
+    const damaged = createSaved({ storage, now: () => NOON });
+    check(`Saved scores that are ${what} are ignored`, [damaged.games(), damaged.board('nba')], [{ games: {}, gameAt: {} }, null]);
+  }
+  const blocked = createSaved({ storage: { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } } });
+  blocked.keepGames({ 1: GAME }, { 1: NOON });
+  check('A browser that stores nothing just has no saved scores', [blocked.games(), blocked.board('nba')], [{ games: {}, gameAt: {} }, null]);
+}
+{
+  const saved = reopen(NOON, NOON + MIN);
+  const games = { ...saved.games().games, 2: { ...GAME, id: '2' } };
+  check('A game counts as saved until a newer answer arrives', [saved.isOnlySaved('1'), saved.isOnlySaved('2')], [true, false]);
+  check('... so it cannot settle a bet', Object.keys(saved.settleable(games)), ['2']);
+  saved.arrived(['1']);
+  check('... and then it can', [saved.isOnlySaved('1'), Object.keys(saved.settleable(games))], [false, ['1', '2']]);
+}
+{
+  const bets = [{ id: 'b1', legs: [{ id: 'l1' }], placedAt: 1, stake: 5, note: 'x'.repeat(150) }];
+  const storage = createStorage(900);
+  storage.setItem('bt.sync.code', 'x'.repeat(12));
+  reopen(NOON, NOON, { storage });
+  const scoresKept = [...storage.items.keys()].filter((k) => k.startsWith('bt.saved.')).length;
+  storage.setItem('filler', 'x'.repeat(900 - [...storage.items].reduce((n, [k, v]) => n + k.length + v.length, 0) - 6));
+  const sync = createSync({ getLocal: () => ({ bets, pins: {} }), onMerge() {}, storage: makingRoom(storage), request: () => new Promise(() => {}) });
+  sync.changed();
+  check('With storage full, a new bet is still saved', [scoresKept > 0, JSON.parse(storage.getItem('bt.bets.v2'))?.[0]?.id], [true, 'b1']);
+  check('... by deleting the saved scores, and nothing else', [...storage.items.keys()].sort(), ['bt.bets.v2', 'bt.pins.v1', 'bt.sync.code', 'filler']);
+
+  let error = '';
+  try { makingRoom(createStorage(10)).setItem('bt.bets.v2', 'x'.repeat(50)); } catch (err) { error = err.message; }
+  check('If even that makes no room, saving fails as it did before', error, 'QuotaExceededError');
+  const tight = createStorage(100);
+  createSaved({ storage: tight, now: () => NOON }).keepGames({ 1: { ...GAME, note: 'x'.repeat(200) } }, { 1: NOON });
+  check('Scores that do not fit are not kept', tight.items.size, 0);
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
