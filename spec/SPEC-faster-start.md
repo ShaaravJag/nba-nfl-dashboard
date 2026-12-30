@@ -1,6 +1,6 @@
 # Spec: Faster Start — V1
 
-Status: approved 2026-12-30
+Status: implemented 2026-12-30
 Module: `faster-start` in [capability-map.md](capability-map.md)
 
 ## Objective
@@ -80,6 +80,7 @@ export const canShow = (saved, now) => saved.at <= now && sportsDay(saved.at) ==
   all belong together. Old and new files never mix. If the download fails, the old version keeps
   working and it tries again later.
 - The new version takes over the next time you open the app or come back to it, on the same tab.
+  Where it can, it switches while you're away, so it's already there when you return.
   It never takes over while you're looking at the app, or while you have a bet half-built or text
   typed.
 - That also replaces old versions left open, which can overwrite synced bets.
@@ -136,33 +137,39 @@ phone that has cleared the saved copy.
 
 Each is a test in `scripts/test-start.mjs` unless marked otherwise.
 
-- [ ] With a saved copy, every app file is served from it without waiting for the network, even when
+- [x] With a saved copy, every app file is served from it without waiting for the network, even when
       no request is ever answered.
-- [ ] A new version isn't used until all its files have arrived and match. A failed or mixed
+- [x] A new version isn't used until all its files have arrived and match. A failed or mixed
       download leaves the old version working and is tried again.
-- [ ] A page that started on one version never gets a file from another.
-- [ ] `npm test` fails if an app file changed without a new stamp, or if a file is missing from the
+- [x] A page that started on one version never gets a file from another.
+- [x] `npm test` fails if an app file changed without a new stamp, or if a file is missing from the
       list in `sw.js` or `index.html`.
-- [ ] Saved scores keep the time they arrived, so the label shows their real age.
-- [ ] A board from an earlier sports day isn't shown, checked just before and after 6am Eastern.
-- [ ] Damaged or future-dated scores are ignored, and the app still opens.
-- [ ] With storage full, saved scores are deleted and bets are still saved.
-- [ ] Saved scores never settle a bet.
-- [ ] By hand: with 1 second per request, the first screen and the last scores appear within 0.5
+- [x] Saved scores keep the time they arrived, so the label shows their real age.
+- [x] A board from an earlier sports day isn't shown, checked just before and after 6am Eastern.
+- [x] Damaged or future-dated scores are ignored, and the app still opens.
+- [x] With storage full, saved scores are deleted and bets are still saved.
+- [x] Saved scores never settle a bet.
+- [x] By hand: with 1 second per request, the first screen and the last scores appear within 0.5
       seconds, and new scores within 1.5 seconds, on both Live and Games.
-- [ ] By hand: after the app is closed or killed, the saved scores are at most 30 seconds behind.
-- [ ] By hand: with the player list stuck, bets still update at once.
-- [ ] By hand: reopening after a leg hits doesn't flash or beep.
-- [ ] By hand: a new version takes over on the next opening or return, on the same tab, but not
+- [x] By hand: after the app is closed or killed, the saved scores are at most 30 seconds behind.
+- [x] By hand: with the player list stuck, bets still update at once.
+- [x] By hand: reopening after a leg hits doesn't flash or beep.
+- [x] By hand: a new version takes over on the next opening or return, on the same tab, but not
       with text typed on Add.
-- [ ] By hand: a first visit with 0.3 seconds per request shows its first screen within 0.9 seconds.
-- [ ] Every existing suite still passes.
+- [x] By hand: a first visit with 0.3 seconds per request shows its first screen within 0.9 seconds.
+- [x] Every existing suite still passes.
 
 ### Known limits
 
 - A new version arrives one opening later than today, or when you come back to the app.
 - The change to this new way of opening needs one last normal load on each device.
 - Reopening shows the amber age for a moment before new scores arrive. That's the real age.
+- **Not tested in Safari, which iPhones use.** If the new way can't install there, the version
+  already on the phone keeps working.
+- If a window is busy when a new version is ready, it can take one more visit to switch.
+- After switching in the background, the sound for a leg hitting may stay off until you next tap the
+  app, because browsers usually want a tap before a page can play sound.
+- On `localhost` the files on disk are always used, so `npm run dev` never shows an old version.
 - Team logos come from ESPN, so on a slow connection they can appear after the scores.
 
 ## Out of Scope (Deferred)

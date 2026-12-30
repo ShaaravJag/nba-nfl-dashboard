@@ -102,19 +102,19 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ### Checkpoint B: scores show straight away, and only for looking at
 
-- [ ] Every suite passes
-- [ ] By hand: with 1 second per request, the last scores show within 0.5 seconds and new ones
+- [x] Every suite passes
+- [x] By hand: with 1 second per request, the last scores show within 0.5 seconds and new ones
       within 1.5, on both Live and Games
-- [ ] By hand: after the app is killed, the saved scores are at most 30 seconds behind
-- [ ] By hand: Fantasy, box scores, Add and History work as before
+- [x] By hand: after the app is killed, the saved scores are at most 30 seconds behind
+- [x] By hand: Fantasy, box scores, Add and History work as before
 
 ## Phase 3: Finish
 
-- [ ] **Task 8: Docs and final checks**
+- [x] **Task 8: Docs and final checks**
   - Acceptance:
-    - [ ] The README covers the saved copy, the stamp and the known limits
-    - [ ] Every success criterion in the spec is checked off, and its status is `implemented`
-    - [ ] The known limits say what couldn't be tested
+    - [x] The README covers the saved copy, the stamp and the known limits
+    - [x] Every success criterion in the spec is checked off, and its status is `implemented`
+    - [x] The known limits say what couldn't be tested
   - Verify: every suite passes; break each safeguard on purpose and confirm a test catches it
   - Depends on: 3, 4, 7
   - Files: `README.md`, `spec/SPEC-faster-start.md`, `spec/capability-map.md`, `tasks/todo.md`
@@ -122,7 +122,7 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ### Checkpoint C: ready to ship
 
-- [ ] Review the full diff
+- [x] Review the full diff
 - [ ] Ask before pushing to `main`, which deploys
 - [ ] After deploying, compare the live files with the tested ones, without opening the app
 - [ ] On your iPhone: open the app twice, then turn on airplane mode and check it still opens

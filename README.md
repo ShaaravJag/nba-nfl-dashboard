@@ -28,6 +28,13 @@ A request that gets no answer is dropped after 10 seconds and tried again at the
 pace. The API gives ESPN and Sleeper 3.5 seconds per request, so one stuck game can't
 hold up the rest.
 
+The app opens from a copy saved on the device, so it starts straight away on any
+connection, or none. It shows the last scores it had, with their real age, and replaces
+them as soon as new ones arrive. Yesterday's scoreboard isn't shown after 6am Eastern.
+
+New versions download in the background. One is used only once every file has arrived and
+matches, and it takes over while you're away from the app, never while you're typing.
+
 The **Games** tab is every NBA game by day and every NFL game by week, as REAL-style
 tiles. Tapping one opens an ESPN-style box score -- every column, starters and bench,
 DNP rows, team totals and team stats -- refreshing every 5s while the game is live.
@@ -58,6 +65,8 @@ The main files:
 |---|---|
 | `public/app.js` | State, polling loop, rendering. |
 | `public/fresh.js` | Request time limits, update loops, and the rules for calling scores current. |
+| `public/saved.js` | What's kept from the last visit, and when it can be shown. |
+| `public/sw.js` | Opens the app from its saved copy, and downloads new versions whole. |
 | `public/sync.js` | Cross-device sync over Supabase REST. No client library. |
 | `public/merge.js` | Combines two devices' saved data. Pure functions. |
 | `public/scores.js` | HTML for the Games tab and the box score. Pure functions of the data. |
@@ -74,15 +83,24 @@ The main files:
 
 ```
 npm run dev     # http://localhost:4321
-npm test        # sync, refreshing, box scores, live feed and fantasy
+npm run stamp   # after changing anything in public/: marks it as a new version
+npm test        # sync, refreshing, starting up, box scores, live feed and fantasy
 ```
 
-The sync suite simulates several devices, and the refresh suite an ESPN that fails or
-never answers. Neither touches the network. The rest use real finished games: they check the box-score tables against known final numbers, so
+`localhost` always uses the files on disk, so there's no need to stamp while you work.
+
+The sync suite simulates several devices, the refresh suite an ESPN that fails or never
+answers, and the start suite a browser switching versions. None touch the network. The
+rest use real finished games: they check the box-score tables against known final numbers, so
 changes can be tested without waiting for tip-off. The feed suite replays whole games play by play and requires
 the result to equal ESPN's final box score for every player and stat.
 
 ## Deploying
+
+Run `npm run stamp` and commit the result before pushing a change to anything in
+`public/`. It writes a fingerprint of each file into `sw.js`, which is how a phone knows
+there's something new and that the files belong together. If it's forgotten, `npm test`
+fails, and phones keep the version they have.
 
 Pushing to `main` triggers a deployment, but Vercel will mark it `BLOCKED` unless
 GitHub can attribute the commit to the account that owns the Vercel project. On a
@@ -130,6 +148,8 @@ against ESPN's box scores.
   the game without changing the play text; the feed follows the plays.
 - "Live" can trail ESPN by up to about 15 seconds, because devices share one cached
   answer. ESPN itself also trails the broadcast.
+- A new version shows up the next time you open or return to the app, not straight away.
+  If an open window was busy, it can take one more visit.
 - On a connection too slow to finish a request in 10 seconds, a screen won't update. Its
   scores show their age, and it keeps trying.
 

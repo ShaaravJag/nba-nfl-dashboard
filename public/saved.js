@@ -82,7 +82,7 @@ export function createSaved({ storage = localStorage, now = Date.now } = {}) {
     /** The last board of a sport, as { data, at }, or null. An earlier day's would look like today's. */
     board(sport) {
       const { data, at } = read(BOARD_KEYS[sport]);
-      const good = data?.sport === sport && Array.isArray(data.games) && data.games.every((g) => g?.state) && believable(at) && sportsDay(at) === sportsDay(now());
+      const good = Array.isArray(data?.games) && data.games.every((g) => g?.state) && believable(at) && sportsDay(at) === sportsDay(now());
       return good ? { data, at } : null;
     },
 

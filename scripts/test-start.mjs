@@ -115,7 +115,7 @@ async function deviceOnV1() {
   check('... including the page when its address has something extra', await w.open('/?source=homescreen'), version(1)['/']);
 
   check('Scores are left to the browser', [await w.open('/api/live?nba=1'), await w.open('/api/scores?sport=nba')], ['browser', 'browser']);
-  check('So are team logos, and anything that is not a plain request', [await w.open('https://a.espncdn.com/x.png'), await w.open('/', { method: 'POST' })], ['browser', 'browser']);
+  check('So are team logos, and anything that is not a plain request', [await w.open('https://a.espncdn.com/app.js'), await w.open('/', { method: 'POST' })], ['browser', 'browser']);
   check('No score is ever saved', [...device.saved.values()].flatMap((files) => [...files.keys()]).filter((k) => k.includes('api')), []);
 
   device.saved.clear(); site.trouble = {};
@@ -257,7 +257,7 @@ function reopen(then, now, { storage = createStorage() } = {}) {
 {
   const saved = reopen(NOON, NOON - 5 * MIN);
   check('Scores dated in the future are ignored', [saved.games(), saved.board('nba')], [{ games: {}, gameAt: {} }, null]);
-  for (const [what, text] of [['cut off', '{"games":{"1":{"sta'], ['not scores', '"hello"'], ['empty', 'null'], ['missing their time', JSON.stringify({ games: { 1: GAME }, data: board('nba') })], ['missing their games', JSON.stringify({ at: NOON, gameAt: { 1: NOON }, data: {} })], ['the wrong shape', JSON.stringify({ at: NOON, games: { 1: 'x' }, gameAt: { 1: NOON }, data: { sport: 'nba', games: 'x' } })], ['missing a game', JSON.stringify({ at: NOON, games: { 1: null }, gameAt: { 1: NOON }, data: { sport: 'nba', games: [null] } })]]) {
+  for (const [what, text] of [['cut off', '{"games":{"1":{"sta'], ['not scores', '"hello"'], ['empty', 'null'], ['missing their time', JSON.stringify({ games: { 1: GAME }, data: board('nba') })], ['missing a time that makes sense', JSON.stringify({ at: null, games: { 1: GAME }, gameAt: { 1: null }, data: board('nba') })], ['missing their games', JSON.stringify({ at: NOON, gameAt: { 1: NOON }, data: {} })], ['the wrong shape', JSON.stringify({ at: NOON, games: { 1: 'x' }, gameAt: { 1: NOON }, data: { sport: 'nba', games: 'x' } })], ['missing a game', JSON.stringify({ at: NOON, games: { 1: null }, gameAt: { 1: NOON }, data: { sport: 'nba', games: [null] } })]]) {
     const storage = createStorage();
     reopen(NOON, NOON, { storage });
     for (const key of storage.items.keys()) storage.items.set(key, text);
