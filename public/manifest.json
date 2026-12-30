@@ -1,7 +1,7 @@
 {
-  "name": "Bet Tracker",
-  "short_name": "Bets",
-  "description": "Live parlay tracking across sportsbooks.",
+  "name": "NBA/NFL Dashboard",
+  "short_name": "Dashboard",
+  "description": "Live NBA and NFL scores, box scores and play-by-play in one place.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

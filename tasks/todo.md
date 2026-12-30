@@ -135,14 +135,14 @@ isn't listed each time.
 
 ## Phase 3: Finish
 
-- [ ] **Task 9: The new name**
+- [x] **Task 9: The new name**
   - Acceptance:
-    - [ ] The header, browser tab and app name say "NBA/NFL Dashboard", and the icon label
+    - [x] The header, browser tab and app name say "NBA/NFL Dashboard", and the icon label
           "Dashboard". "Bet Tracker" appears nowhere in the app
-    - [ ] The header fits on one line at 320, 360, 375 and 390 pixels wide, with the age showing.
+    - [x] The header fits on one line at 320, 360, 375 and 390 pixels wide, with the age showing.
           Below 375 it says "Dashboard"
-    - [ ] All five tabs fit at those widths
-    - [ ] The app's description is about scores, not parlays
+    - [x] All five tabs fit at those widths
+    - [x] The app's description is about scores, not parlays
   - Verify: `node scripts/test-home.mjs`; by hand at those widths
   - Depends on: 4
   - Files: `public/index.html`, `public/manifest.json`, `public/styles.css`,

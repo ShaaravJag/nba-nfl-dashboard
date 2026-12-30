@@ -296,5 +296,17 @@ function follow(bets, answers, seen = {}) {
   mock.timers.reset();
 }
 
+// ---------------------------------------------------------- the name
+{
+  const page = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const app = JSON.parse(await readFile(new URL('../public/manifest.json', import.meta.url), 'utf8'));
+  const text = page.match(/class="brand">(.*?)<\/span>\s*<span class="pulse/s)[1].replace(/<[^>]+>/g, '');
+  check('The header, browser tab and app are all called NBA/NFL Dashboard', [text, page.match(/<title>(.*?)</)[1], app.name], Array(3).fill('NBA/NFL Dashboard'));
+  check('... and the icon says Dashboard', [app.short_name, page.match(/apple-mobile-web-app-title" content="([^"]*)/)[1]], ['Dashboard', 'Dashboard']);
+  const about = page.match(/name="description" content="([^"]*)/)[1];
+  check('Its description is about scores, not parlays', [about === app.description, /scores/i.test(about), /parlay|sportsbook/i.test(about)], [true, true, false]);
+  check('The old name is gone', /Bet Tracker/.test(page + JSON.stringify(app)), false);
+}
+
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
 process.exit(failures === 0 ? 0 : 1);

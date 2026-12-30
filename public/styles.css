@@ -107,7 +107,9 @@ main#view.wrap { max-width: none; margin: 0; padding-inline: max(14px, calc((100
   padding-top: env(safe-area-inset-top, 0px);
 }
 .topbar-in { display: flex; align-items: center; gap: 10px; height: 54px; }
-.brand { font-weight: 700; font-size: 17px; letter-spacing: -.02em; }
+.brand { font-weight: 700; font-size: 17px; letter-spacing: -.02em; white-space: nowrap; }
+.brand-long { font-weight: inherit; }
+@media (max-width: 374px) { .brand-long { display: none; } }
 .spacer { flex: 1; }
 
 .pulse { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
