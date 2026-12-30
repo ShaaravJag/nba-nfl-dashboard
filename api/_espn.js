@@ -10,8 +10,15 @@ export const SPORTS = {
 
 const UA = 'bet-tracker (personal use)';
 
-export async function fetchJson(url) {
-  const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': UA } });
+// How long the API waits for each outside request. Some answers take two rounds
+// of them, which must fit in the 10 seconds the app waits.
+export const LIMIT_MS = 3500;
+
+export const cutoff = (limitMs) => (limitMs ? AbortSignal.timeout(limitMs) : undefined);
+
+/** Waits as long as it takes unless given a limit, which every /api file does. */
+export async function fetchJson(url, limitMs) {
+  const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': UA }, signal: cutoff(limitMs) });
   if (!res.ok) throw new Error(`ESPN ${res.status} for ${url}`);
   return res.json();
 }
@@ -259,8 +266,8 @@ export function normalizeGame(sport, summary) {
   };
 }
 
-export async function loadGame(sport, eventId) {
-  return normalizeGame(sport, await fetchJson(summaryUrl(sport, eventId)));
+export async function loadGame(sport, eventId, limitMs) {
+  return normalizeGame(sport, await fetchJson(summaryUrl(sport, eventId), limitMs));
 }
 
 // --- scoreboard ---------------------------------------------------------
@@ -532,11 +539,11 @@ function normalizeRoster(data) {
   return out;
 }
 
-export async function loadBox(sport, eventId, feedLimit = 80) {
-  const box = normalizeBox(sport, await fetchJson(summaryUrl(sport, eventId)), feedLimit);
+export async function loadBox(sport, eventId, feedLimit = 80, limitMs) {
+  const box = normalizeBox(sport, await fetchJson(summaryUrl(sport, eventId), limitMs), feedLimit);
   // Before tip-off there's no box score to show, so the rosters stand in.
   if (box.state === 'pre') {
-    const rosters = await Promise.allSettled([box.away, box.home].map((s) => fetchJson(rosterUrl(sport, s.id))));
+    const rosters = await Promise.allSettled([box.away, box.home].map((s) => fetchJson(rosterUrl(sport, s.id), limitMs)));
     box.rosters = rosters.map((r) => (r.status === 'fulfilled' ? normalizeRoster(r.value) : []));
   }
   return box;

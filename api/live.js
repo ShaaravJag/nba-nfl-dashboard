@@ -3,7 +3,7 @@
 // Fans out to ESPN, trims ~50KB/game of box score down to ~2KB, and leans on
 // Vercel's edge cache so every poll from every device collapses into one
 // upstream fetch per 5s.
-import { SPORTS, loadGame } from './_espn.js';
+import { SPORTS, LIMIT_MS, loadGame } from './_espn.js';
 
 export default async function handler(req, res) {
   const url = new URL(req.url, `https://${req.headers.host}`);
@@ -23,7 +23,7 @@ export default async function handler(req, res) {
   }
   if (wanted.length > 20) return res.status(400).json({ error: 'Too many games requested' });
 
-  const results = await Promise.allSettled(wanted.map(({ sport, id }) => loadGame(sport, id)));
+  const results = await Promise.allSettled(wanted.map(({ sport, id }) => loadGame(sport, id, LIMIT_MS)));
 
   const games = {};
   const errors = [];
@@ -32,6 +32,12 @@ export default async function handler(req, res) {
     if (result.status === 'fulfilled') games[id] = result.value;
     else errors.push({ sport, id, message: String(result.reason?.message || result.reason) });
   });
+
+  // Nothing loaded: say so, or the app would call its old scores current.
+  if (errors.length === wanted.length) {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(502).json({ error: 'No game could be loaded', errors });
+  }
 
   // Short edge cache, then serve stale while revalidating so a slow ESPN
   // response never stalls the UI. The stale window is also the worst case age

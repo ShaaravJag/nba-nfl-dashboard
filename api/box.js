@@ -2,7 +2,7 @@
 //
 // One game's full box score plus its play-by-play feed (the newest `limit`
 // plays), trimmed from ESPN's ~500KB summary down to what the game view draws.
-import { SPORTS, loadBox } from './_espn.js';
+import { SPORTS, LIMIT_MS, loadBox } from './_espn.js';
 
 export default async function handler(req, res) {
   const url = new URL(req.url, `https://${req.headers.host}`);
@@ -16,7 +16,7 @@ export default async function handler(req, res) {
   const limit = Math.min(1000, Math.max(1, Math.floor(Number(url.searchParams.get('limit'))) || 80));
   let box;
   try {
-    box = await loadBox(sport, id, limit);
+    box = await loadBox(sport, id, limit, LIMIT_MS);
   } catch (err) {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(502).json({ error: String(err?.message || err) });

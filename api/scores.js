@@ -4,7 +4,7 @@
 // One sport's scoreboard for the Games tab, trimmed from ESPN's 140-235KB to a
 // few KB. NBA goes by day; NFL by week, since its games bunch up on Thursday,
 // Sunday and Monday and most single days would be empty.
-import { SPORTS, fetchJson, scoreboardUrl, weekUrl, normalizeScoreboard, sportsDay, weekInfo } from './_espn.js';
+import { SPORTS, LIMIT_MS, fetchJson, scoreboardUrl, weekUrl, normalizeScoreboard, sportsDay, weekInfo } from './_espn.js';
 
 export default async function handler(req, res) {
   const url = new URL(req.url, `https://${req.headers.host}`);
@@ -22,7 +22,7 @@ export default async function handler(req, res) {
   try {
     board = await fetchJson(sport === 'nfl'
       ? explicit ? weekUrl(sport, week, Number(url.searchParams.get('seasontype')) || 2) : scoreboardUrl(sport)
-      : scoreboardUrl(sport, date));
+      : scoreboardUrl(sport, date), LIMIT_MS);
   } catch (err) {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(502).json({ error: String(err?.message || err) });

@@ -26,11 +26,11 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
     `SHELL`), `scripts/test-refresh.mjs` (new), `package.json`
   - Size: M
 
-- [ ] **Task 2: Live games: limits and honest errors**
+- [x] **Task 2: Live games: limits and honest errors**
   - Acceptance:
-    - [ ] `/api/live` with one stuck game returns the others within 8 seconds and lists the stuck one
-    - [ ] `/api/live` answers with an error, not "OK", when every game fails
-    - [ ] `/api/scores` and `/api/box` answer with an error within 8 seconds when ESPN never answers
+    - [x] `/api/live` with one stuck game returns the others within 8 seconds and lists the stuck one
+    - [x] `/api/live` answers with an error, not "OK", when every game fails
+    - [x] `/api/scores` and `/api/box` answer with an error within 8 seconds when ESPN never answers
   - Verify: `node scripts/test-refresh.mjs`, running the real handlers against a fake ESPN
   - Depends on: none
   - Files: `api/_espn.js`, `api/live.js`, `api/scores.js`, `api/box.js`, `scripts/test-refresh.mjs`

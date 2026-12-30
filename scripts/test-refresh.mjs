@@ -2,6 +2,9 @@
 // current. The clock and every answer are simulated; nothing here uses the network.
 import { mock } from 'node:test';
 import { createRequests, createLoop } from '../public/fresh.js';
+import liveApi from '../api/live.js';
+import scoresApi from '../api/scores.js';
+import boxApi from '../api/box.js';
 
 let failures = 0;
 function check(label, actual, expected) {
@@ -11,6 +14,8 @@ function check(label, actual, expected) {
 }
 
 mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse('2026-12-29T20:00:00Z') });
+// The API's time limits come from here, so they run on the fake clock too.
+AbortSignal.timeout = (ms) => { const c = new AbortController(); setTimeout(() => c.abort(new Error('timed out')), ms); return c.signal; };
 const settle = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); };
 // Second by second, so work started along the way gets its turn.
 async function pass(seconds) {
@@ -153,6 +158,60 @@ function appLoop() {
   wait = null;
   await pass(10);
   check('no delay means stop', runs, 4);
+}
+
+// The real API, with ESPN swapped for one that can fail or never answer. Each
+// test names the addresses that do.
+function espn({ stuck = [], down = [], answers = () => ({}) }) {
+  globalThis.fetch = async (url, { signal } = {}) => {
+    const hits = (list) => list.some((part) => String(url).includes(part));
+    if (hits(stuck)) return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+    if (hits(down)) return new Response('{}', { status: 500 });
+    return Response.json(answers(String(url)));
+  };
+}
+// Runs a handler the way Vercel does, reporting how many seconds it took.
+async function call(handler, url, headers = {}) {
+  const seen = { status: 'no answer', body: {}, cache: '', seconds: 0 };
+  const res = {
+    setHeader: (name, value) => { if (name === 'Cache-Control') seen.cache = value; },
+    status(code) { this.code = code; return this; },
+    json(body) { Object.assign(seen, { status: this.code, body }); },
+  };
+  handler({ url, headers: { host: 'x', ...headers } }, res);
+  await settle();
+  while (seen.status === 'no answer' && seen.seconds < 20) { await pass(1); seen.seconds++; }
+  return seen;
+}
+const inTime = (r) => r.seconds <= 8;
+
+console.log('\nThe API: live games');
+{
+  espn({ stuck: ['event=2'] });
+  const r = await call(liveApi, '/api/live?nba=1,2,3');
+  check('one stuck game: the others arrive within 8 seconds, and it\'s listed', [r.status, Object.keys(r.body.games || {}), (r.body.errors || []).map((e) => e.id), inTime(r)], [200, ['1', '3'], ['2'], true]);
+}
+{
+  espn({ down: ['event='] });
+  const r = await call(liveApi, '/api/live?nba=1,2');
+  check('every game failing is an error, and isn\'t reused', [r.status, r.cache], [502, 'no-store']);
+}
+{
+  espn({});
+  const r = await call(liveApi, '/api/live?nba=1,2');
+  check('every game working is still "OK" and shared for 5 seconds', [r.status, r.body.errors, /s-maxage=5,/.test(r.cache)], [200, [], true]);
+}
+for (const [what, handler, url] of [['scores', scoresApi, '/api/scores?sport=nba'], ['box score', boxApi, '/api/box?sport=nba&id=1']]) {
+  espn({ stuck: ['espn.com'] });
+  const r = await call(handler, url);
+  check(`${what}: an error within 8 seconds when ESPN never answers`, [r.status, r.cache, inTime(r)], [502, 'no-store', true]);
+}
+{
+  // Before tip-off the box score asks twice: the game, then both rosters.
+  const pre = { header: { competitions: [{ status: { type: { state: 'pre' } }, competitors: [{ homeAway: 'home', team: { id: '7' } }, { homeAway: 'away', team: { id: '8' } }] }] } };
+  espn({ stuck: ['/roster'], answers: () => pre });
+  const r = await call(boxApi, '/api/box?sport=nba&id=1');
+  check('a game that hasn\'t started still arrives when its rosters are stuck', [r.status, r.body.state, r.body.rosters, inTime(r)], [200, 'pre', [[], []], true]);
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
