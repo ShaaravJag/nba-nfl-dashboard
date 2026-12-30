@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev-server.mjs",
-    "test": "node scripts/test-sync.mjs && node scripts/test-refresh.mjs && node scripts/test-markets.mjs && node scripts/test-live-path.mjs && node scripts/test-box.mjs && node scripts/test-feed.mjs && node scripts/test-fantasy.mjs"
+    "stamp": "node scripts/stamp.mjs",
+    "test": "node scripts/test-sync.mjs && node scripts/test-refresh.mjs && node scripts/test-start.mjs && node scripts/test-markets.mjs && node scripts/test-live-path.mjs && node scripts/test-box.mjs && node scripts/test-feed.mjs && node scripts/test-fantasy.mjs"
   }
 }

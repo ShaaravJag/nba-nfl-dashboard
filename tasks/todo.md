@@ -11,14 +11,14 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
 
 ## Phase 1: Open instantly
 
-- [ ] **Task 1: Open from the saved copy**
+- [x] **Task 1: Open from the saved copy**
   - `sw.js` serves the saved files, and downloads a new version whole or not at all.
   - Acceptance:
-    - [ ] With a saved copy, every app file comes from it, even if no request is ever answered
-    - [ ] A download that fails, hangs or includes a wrong file leaves the old version in use, and
+    - [x] With a saved copy, every app file comes from it, even if no request is ever answered
+    - [x] A download that fails, hangs or includes a wrong file leaves the old version in use, and
           the next check tries again
-    - [ ] A test fails if an app file changed without a new stamp, or is missing from `sw.js`
-    - [ ] API answers are never saved, and `localhost` always uses the files on disk
+    - [x] A test fails if an app file changed without a new stamp, or is missing from `sw.js`
+    - [x] API answers are never saved, and `localhost` always uses the files on disk
   - Verify: `node scripts/test-start.mjs`, which runs the real `sw.js` on a fake network
   - Depends on: none
   - Files: `public/sw.js`, `scripts/stamp.mjs` (new), `scripts/test-start.mjs` (new),
