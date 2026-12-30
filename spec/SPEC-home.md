@@ -1,6 +1,6 @@
 # Spec: Home — V1
 
-Status: approved 2026-12-30
+Status: implemented 2026-12-30
 Module: `home` in [capability-map.md](capability-map.md)
 
 ## Objective
@@ -167,29 +167,29 @@ On a mock-up with 27 December's 21 games in one grid, this many fit without scro
 
 Each is a test in `scripts/test-home.mjs` unless marked otherwise.
 
-- [ ] An NFL board for the whole week gives only today's games, checked just before and after 6am
+- [x] An NFL board for the whole week gives only today's games, checked just before and after 6am
       Eastern, and with a game that runs past midnight.
-- [ ] A game with no time yet is never counted as today's, and its tile says "TBD".
-- [ ] Games from both sports come in the order above, and each tile names its sport.
-- [ ] With no games in one sport, neither, or one that failed, Home says what the table above says.
-- [ ] The next NFL game is named only when the week still has one.
-- [ ] The strip has one card per open bet and none for settled bets. With no open bets it's absent.
-- [ ] The header's age is the oldest of what's on screen, and only that part is marked old.
-- [ ] A leg hitting, or a bet winning or losing, is announced once, and never for something only a
+- [x] A game with no time yet is never counted as today's, and its tile says "TBD".
+- [x] Games from both sports come in the order above, and each tile names its sport.
+- [x] With no games in one sport, neither, or one that failed, Home says what the table above says.
+- [x] The next NFL game is named only when the week still has one.
+- [x] The strip has one card per open bet and none for settled bets. With no open bets it's absent.
+- [x] The header's age is the oldest of what's on screen, and only that part is marked old.
+- [x] A leg hitting, or a bet winning or losing, is announced once, and never for something only a
       saved score shows.
-- [ ] By hand: the app opens on Home, and links straight to other tabs and box scores still work.
-- [ ] By hand: with one sport stuck, the other loads and keeps refreshing at its own pace.
-- [ ] By hand: with 1 second per request, Home shows the last scores within 0.5 seconds and new ones
+- [x] By hand: the app opens on Home, and links straight to other tabs and box scores still work.
+- [x] By hand: with one sport stuck, the other loads and keeps refreshing at its own pace.
+- [x] By hand: with 1 second per request, Home shows the last scores within 0.5 seconds and new ones
       within 1.5.
-- [ ] Yesterday's games never pass for today's after 6am Eastern, even if nothing new can be loaded.
-- [ ] By hand: left open past 6am Eastern, Home moves to the new day.
-- [ ] By hand: Back from a box score returns to the same place on Home, and pinning works there.
-- [ ] By hand: pressing, an update arriving, then releasing still opens the game.
-- [ ] By hand: at 375 and 390 pixels wide the header fits on one line and all five tabs fit. At 1024,
+- [x] Yesterday's games never pass for today's after 6am Eastern, even if nothing new can be loaded.
+- [x] By hand: left open past 6am Eastern, Home moves to the new day.
+- [x] By hand: Back from a box score returns to the same place on Home, and pinning works there.
+- [x] By hand: pressing, an update arriving, then releasing still opens the game.
+- [x] By hand: at 375 and 390 pixels wide the header fits on one line and all five tabs fit. At 1024,
       1280 and 1440, Home and Games show five tiles per row with no team name cut off.
-- [ ] By hand: the star is in the bottom right corner on Home and Games.
-- [ ] By hand: Live, Games, Fantasy, box scores, Add bet, History and Settings work as before.
-- [ ] Every existing suite still passes.
+- [x] By hand: the star is in the bottom right corner on Home and Games.
+- [x] By hand: Live, Games, Fantasy, box scores, Add bet, History and Settings work as before.
+- [x] Every existing suite still passes.
 
 ### Known limits
 

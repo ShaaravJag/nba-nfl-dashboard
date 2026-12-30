@@ -26,17 +26,17 @@ isn't listed each time.
     `spec/SPEC-home.md`
   - Size: S
 
-- [ ] **Task 2: Rules for Home**
+- [x] **Task 2: Rules for Home**
   - Which games are today's, and the HTML for the grid and its messages. No page code, and nothing
     uses it yet.
   - Acceptance:
-    - [ ] A whole NFL week gives only today's games, just before and after 6am Eastern, and with a
+    - [x] A whole NFL week gives only today's games, just before and after 6am Eastern, and with a
           game that runs past midnight. A game with no time yet is never today's
-    - [ ] Games from both sports come in the spec's order, each with an NBA or NFL tag. Tiles on
+    - [x] Games from both sports come in the spec's order, each with an NBA or NFL tag. Tiles on
           Games don't get one
-    - [ ] Every situation in the spec's table shows the right message. If both sports fail with
+    - [x] Every situation in the spec's table shows the right message. If both sports fail with
           nothing to show, it says so and offers "Try again", as Games does
-    - [ ] The next NFL game is named only if the week still has one
+    - [x] The next NFL game is named only if the week still has one
   - Verify: `node scripts/test-home.mjs`
   - Depends on: 1
   - Files: `public/home.js` (new), `public/scores.js`, `scripts/test-home.mjs`
@@ -149,11 +149,11 @@ isn't listed each time.
     `scripts/test-home.mjs`
   - Size: S
 
-- [ ] **Task 10: Docs and final checks**
+- [x] **Task 10: Docs and final checks**
   - Acceptance:
-    - [ ] The README covers Home and the new suite
-    - [ ] Every success criterion in the spec is checked off, and its status is `implemented`
-    - [ ] The known limits say what couldn't be tested
+    - [x] The README covers Home and the new suite
+    - [x] Every success criterion in the spec is checked off, and its status is `implemented`
+    - [x] The known limits say what couldn't be tested
   - Verify: every suite passes; break each rule on purpose and confirm a test catches it; repeat the
     by-hand checks on the final code
   - Depends on: 6, 7, 8, 9
@@ -162,7 +162,7 @@ isn't listed each time.
 
 ### Checkpoint C: ready to ship
 
-- [ ] Review the full diff
+- [x] Review the full diff
 - [ ] Ask before pushing to `main`, which deploys
 - [ ] After deploying, compare the live files with the tested ones, without opening the app
 - [ ] On your iPhone: open the app twice, check that Home shows and scrolls well, then turn on

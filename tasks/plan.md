@@ -1,6 +1,6 @@
 # Implementation Plan: Home
 
-Status: approved 2026-12-30
+Status: built 2026-12-30
 Source spec: [spec/SPEC-home.md](../spec/SPEC-home.md)
 Tasks: [todo.md](todo.md)
 

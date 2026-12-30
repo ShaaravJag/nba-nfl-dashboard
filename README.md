@@ -35,10 +35,15 @@ them as soon as new ones arrive. Yesterday's scoreboard isn't shown after 6am Ea
 New versions download in the background. One is used only once every file has arrived and
 matches, and it takes over while you're away from the app, never while you're typing.
 
+The app opens on **Home**: today's games from both sports in one grid, with pinned and
+live ones first. Each sport loads and refreshes by itself, so if one fails the other
+stays current. The day changes at 6am Eastern. On a laptop, Home and Games fit five games
+in a row.
+
 The **Games** tab is every NBA game by day and every NFL game by week, as REAL-style
 tiles. Tapping one opens an ESPN-style box score -- every column, starters and bench,
 DNP rows, team totals and team stats -- refreshing every 5s while the game is live.
-Both views poll on their own timer, and only while you are looking at them.
+Every view polls on its own timer, and only while you are looking at it.
 
 Every game also has a **live feed**. NBA plays are replayed in order into each
 player's running line, so a card reads "B. Adebayo · 1/8 FG" with details that
@@ -69,6 +74,7 @@ The main files:
 | `public/sw.js` | Opens the app from its saved copy, and downloads new versions whole. |
 | `public/sync.js` | Cross-device sync over Supabase REST. No client library. |
 | `public/merge.js` | Combines two devices' saved data. Pure functions. |
+| `public/home.js` | Picks today's games for Home, and its HTML. Pure functions of the data. |
 | `public/scores.js` | HTML for the Games tab and the box score. Pure functions of the data. |
 | `public/feed.js` | HTML for the live feed. |
 | `api/_espn.js` | ESPN fetching and normalization. |
@@ -84,16 +90,17 @@ The main files:
 ```
 npm run dev     # http://localhost:4321
 npm run stamp   # after changing anything in public/: marks it as a new version
-npm test        # sync, refreshing, starting up, box scores, live feed and fantasy
+npm test        # sync, refreshing, starting up, Home, box scores, live feed and fantasy
 ```
 
 `localhost` always uses the files on disk, so there's no need to stamp while you work.
 
 The sync suite simulates several devices, the refresh suite an ESPN that fails or never
-answers, and the start suite a browser switching versions. None touch the network. The
-rest use real finished games: they check the box-score tables against known final numbers, so
-changes can be tested without waiting for tip-off. The feed suite replays whole games play by play and requires
-the result to equal ESPN's final box score for every player and stat.
+answers, the start suite a browser switching versions, and the Home suite scoreboards on
+either side of 6am. None touch the network. The rest use real finished games: they check
+the box-score tables against known final numbers, so changes can be tested without
+waiting for tip-off. The feed suite replays whole games play by play and requires the
+result to equal ESPN's final box score for every player and stat.
 
 ## Deploying
 
