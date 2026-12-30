@@ -93,13 +93,13 @@ isn't listed each time.
   - Files: `public/markets.js`, `public/app.js`, `public/styles.css`, `scripts/test-home.mjs`
   - Size: M
 
-- [ ] **Task 6: The bets strip**
+- [x] **Task 6: The bets strip**
   - Acceptance:
-    - [ ] One card per open bet, with its name and where it stands. None for settled bets, and no
+    - [x] One card per open bet, with its name and where it stands. None for settled bets, and no
           strip without open bets
-    - [ ] A card flashes when a leg hits, and carries on if Home redraws meanwhile. Tapping it opens
+    - [x] A card flashes when a leg hits, and carries on if Home redraws meanwhile. Tapping it opens
           Live
-    - [ ] The strip counts towards the header's age, and only cards that are out of date go grey
+    - [x] The strip counts towards the header's age, and only cards that are out of date go grey
   - Verify: `node scripts/test-home.mjs`; by hand with one bet, and with more than fit
   - Depends on: 5
   - Files: `public/home.js`, `public/app.js`, `public/styles.css`, `scripts/test-home.mjs`

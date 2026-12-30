@@ -4,7 +4,7 @@
 
 import { icon } from './ui.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Which box-score cells a bet rides on, so the view can outline them. NBA
 // columns are ESPN's labels; NFL columns are "group:LABEL" because the same

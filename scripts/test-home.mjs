@@ -2,7 +2,7 @@
 // missing, and announces each change to a bet once. Nothing here uses the network.
 import { readFile } from 'node:fs/promises';
 import { scoreboardHtml, boxScoreHtml, otherGamesHtml } from '../public/scores.js';
-import { gamesHtml, isToday, nextTry, onHome, todaysGames } from '../public/home.js';
+import { betsHtml, gamesHtml, isToday, nextTry, onHome, todaysGames } from '../public/home.js';
 import { isOld, labelFor, refreshMessage } from '../public/fresh.js';
 import { sportsDay } from '../public/saved.js';
 import { betNews, betStatus, evaluateLeg, newsText } from '../public/markets.js';
@@ -129,8 +129,9 @@ const local = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString
 {
   const nbaLive = [game('b1', 'nba', 'in', '2027-01-03T18:00Z')];
   const nflLive = [game('f1', 'nfl', 'in', '2027-01-03T18:00Z')];
-  const label = (nba, nfl) => labelFor(onHome({ nba, nfl }), NOW).text;
-  const old = (nba, nfl) => onHome({ nba, nfl }).filter((t) => isOld(t, NOW)).map((t) => t.where);
+  const label = (nba, nfl) => labelFor(onHome({ nba, nfl }, { bets: [], games: {}, gameAt: {} }), NOW).text;
+  const none = { bets: [], games: {}, gameAt: {} };
+  const old = (nba, nfl) => onHome({ nba, nfl }, none).filter((t) => isOld(t, NOW)).map((t) => t.where);
   const aged = (sport, games, min) => board(sport, games, { at: NOW - min * MIN });
   check('Both current: Live', label(board('nba', nbaLive), board('nfl', nflLive)), 'Live');
   check('One old: its age', label(board('nba', nbaLive), aged('nfl', nflLive, 4)), '4 min old');
@@ -140,7 +141,7 @@ const local = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString
   check("Nor does its live game from another day", label(board('nba', NBA), board('nfl', [game('x', 'nfl', 'in', '2027-01-02T18:00Z')])), 'Up to date');
   check('Nothing loaded: no label', label(EMPTY, EMPTY), '');
 
-  const both = onHome({ nba: board('nba', nbaLive), nfl: aged('nfl', nflLive, 4) });
+  const both = onHome({ nba: board('nba', nbaLive), nfl: aged('nfl', nflLive, 4) }, none);
   const message = (result) => refreshMessage({ bets: true, sync: true, ...result }, both, NOW);
   check('The refresh button says which sport failed, when the other worked', message({ screen: 'NFL games' }), "Refreshed, but NFL games didn't update.");
   check('... and when both failed, how old the scores are', message({ screen: false }), "Couldn't refresh. Scores are 4 min old.");
@@ -192,11 +193,11 @@ function follow(bets, answers, seen = {}) {
   check('The last leg hitting and the bet winning at once is one message', follow([PARLAY], [played(12, 5, 'post'), played(12, 25, 'post', 'post')]), ['', '2-leg parlay won']);
   check('A bet that loses is announced once', follow([PARLAY], [played(8, 5), played(8, 5, 'post'), played(8, 5, 'post', 'post')]), ['', '2-leg parlay lost', '']);
   const under = bet('u', over('u1', 1, 9.5, { side: 'under' }));
-  check('An under that wins at the final whistle is announced', follow([under], [played(8, 5), played(8, 5, 'post')]), ['', 'Straight bet won']);
+  check('An under that wins at the final whistle is announced', follow([under], [played(8, 5), played(8, 5, 'post')]), ['', 'Damian Lillard bet won']);
   check('A push and a void are announced too', [
     follow([bet('x', over('x1', 1, 10))], [played(8, 5), played(10, 5, 'post')])[1],
     follow([bet('v', over('v1', 1, 9.5))], [played(8, 5), { g1: { ...played(0, 0, 'post').g1, players: { 1: { name: 'Damian Lillard', dnp: true, stats: {} } } } }])[1],
-  ], ['Straight bet pushed', 'Straight bet voided']);
+  ], ['Damian Lillard bet pushed', 'Damian Lillard bet voided']);
 }
 {
   check('What had already happened when the app opened is not announced', follow([PARLAY], [played(12, 25), played(13, 26)]), ['', '']);
@@ -222,6 +223,37 @@ function follow(bets, answers, seen = {}) {
   const ml = bet('t', { id: 't1', sport: 'nba', market: 'nba.moneyline', side: 'over', eventId: 'g1', teamAbbr: 'g1H' }, over('t2', 2, 19.5));
   const homeWins = played(8, 5, 'post'); homeWins.g1.home.score = 99;
   check('A leg on a team is named by its team and market', follow([ml], [played(8, 5), homeWins])[1], 'g1H Moneyline hit');
+}
+
+// ---------------------------------------------------------- the bets strip
+{
+  const chips = (html) => [...html.matchAll(/<button class="gs-chip([^"]*)"([^>]*)>.*?<\/button>/gs)]
+    .map((m) => m[0].replace(/<span class="live-dot"><\/span>/, '• ').replace(/<\/span><span/, '</span> | <span').replace(/<[^>]+>/g, '').trim());
+  const three = bet('three', over('s1', 1, 9.5), over('s2', 2, 19.5), over('s3', 2, 29.5));
+  const single = bet('one', over('o1', 1, 14.5));
+  const over_ = { ...bet('gone', over('g', 1, 5.5)), result: { status: 'won' } };
+  const still = () => ({ cls: '', style: '' });
+  const games = played(12, 5);
+  const html = betsHtml([three, over_, single], games, still);
+  check('One card per open bet, with its name and where it stands, and none for a settled one', chips(html),
+    ['• 3-leg parlay | 1 of 3 hit · 2 to go', '• Damian Lillard | needs 3 more pts']);
+  check('... with no live dot before the games start', chips(betsHtml([single], played(0, 0, 'pre', 'pre'), still)), ['Damian Lillard | Waiting on 1 game']);
+  check('Tapping one opens Live', [...html.matchAll(/data-goto="(\w+)"/g)].map((m) => m[1]), ['live', 'live']);
+  check('No open bets: no strip', [betsHtml([], {}, still), betsHtml([over_], games, still)], ['', '']);
+  const lit = betsHtml([three, single], games, (legs) => (legs.some((l) => l.id === 's1') ? { cls: ' flash', style: ' style="animation-delay:-300ms"' } : still()));
+  check('Only the card of the bet whose leg just hit flashes', [...lit.matchAll(/<button class="([^"]*)"( style="[^"]*")?/g)].map((m) => [m[1], m[2] || '']),
+    [['gs-chip flash', ' style="animation-delay:-300ms"'], ['gs-chip', '']]);
+  check('A name is shown as text, never as code', betsHtml([bet('h', over('h1', 1, 9.5, { playerName: '<img src=x>' }))], games, still).includes('<img'), false);
+
+  const boards = { nba: board('nba', [game('b1', 'nba', 'in', '2027-01-03T18:00Z')]), nfl: board('nfl', []) };
+  const at = (min1, min2) => ({ bets: [three, over_, single], games, gameAt: { g1: NOW - min1 * MIN, g2: NOW - min2 * MIN } });
+  const old = (s) => onHome(boards, s).filter((t) => isOld(t, NOW)).map((t) => t.where);
+  check('The strip counts towards the age in the header', [labelFor(onHome(boards, at(0, 0)), NOW).text, labelFor(onHome(boards, at(0, 5)), NOW).text], ['Live', '5 min old']);
+  check('... and only a bet with a game that is out of date goes grey', old(at(0, 5)), ['.home-bets > :nth-child(1)']);
+  check('... each card by itself', old(at(5, 0)), ['.home-bets > :nth-child(1)', '.home-bets > :nth-child(2)']);
+  const done = { ...at(60, 0), games: { ...games, g1: played(12, 5, 'post').g1 } };
+  check('A game that is over never makes its bet old', old(done), []);
+  check('A bet whose games have not loaded has no age', onHome(boards, { bets: [single], games: {}, gameAt: {} }).length, 1);
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);

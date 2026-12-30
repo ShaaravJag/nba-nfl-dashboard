@@ -1,10 +1,11 @@
-// Home: today's games from both sports on one screen. Which games are today's,
-// and the HTML. Pure functions of the data they are handed, like scores.js --
+// Home: your open bets, and today's games from both sports on one screen. Which
+// games are today's, and the HTML. Pure functions of the data they are handed, like scores.js --
 // app.js owns fetching, timing and state.
 
 import { sportsDay } from './saved.js';
 import { isOld, thing } from './fresh.js';
-import { gridHtml, skeletonGrid, unscheduled } from './scores.js';
+import { esc, gridHtml, skeletonGrid, unscheduled } from './scores.js';
+import { betName, evaluateLeg, lastName, legName, sweatLine } from './markets.js';
 
 export const SPORTS = ['nba', 'nfl'];
 
@@ -30,9 +31,23 @@ export function nextTry(board) {
   return todaysGames(board).some((g) => g.state === 'in') ? 10000 : 60000;
 }
 
-/** What's on Home that can go out of date, as fresh.js wants it. Each sport arrives by itself. */
-export const onHome = (boards) => SPORTS.filter((s) => todaysGames(boards[s]).length)
-  .map((s) => thing(`.gtile[data-open-game^="${s}:"]`, boards[s].at, todaysGames(boards[s])));
+const openBets = (bets) => bets.filter((b) => !b.result);
+
+/**
+ * What's on Home that can go out of date, as fresh.js wants it. Each sport
+ * arrives by itself, and a bet is as old as the oldest of its unfinished games.
+ */
+export function onHome(boards, { bets, games, gameAt }) {
+  const chips = openBets(bets).map((bet, i) => {
+    const loaded = [...new Set(bet.legs.map((leg) => leg.eventId))].filter((id) => games[id]);
+    const going = loaded.filter((id) => games[id].state !== 'post');
+    return loaded.length && thing(`.home-bets > :nth-child(${i + 1})`,
+      Math.min(...(going.length ? going : loaded).map((id) => gameAt[id])), loaded.map((id) => games[id]));
+  });
+  const tiles = SPORTS.filter((s) => todaysGames(boards[s]).length)
+    .map((s) => thing(`.gtile[data-open-game^="${s}:"]`, boards[s].at, todaysGames(boards[s])));
+  return [...chips.filter(Boolean), ...tiles];
+}
 
 /** "Thursday, 8:15 PM", or '' if the board has no later game with a time. */
 function nextStart({ data }) {
@@ -42,6 +57,19 @@ function nextStart({ data }) {
   const d = new Date(start);
   return `${d.toLocaleDateString('en-US', { weekday: 'long' })}, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
+
+/** A card per open bet: its name and where it stands. flashOf gives a card its flash if one of its legs just hit. */
+export const betsHtml = (bets, games, flashOf) => openBets(bets).map((bet) => {
+  const single = bet.legs.length === 1 && bet.legs[0];
+  const flash = flashOf(bet.legs);
+  const live = bet.legs.some((leg) => games[leg.eventId]?.state === 'in');
+  let line = sweatLine(bet, bet.legs.map((leg) => evaluateLeg(leg, games)));
+  // The name is right above it.
+  const who = single && `${lastName(single.playerName)} `;
+  if (who && line.startsWith(who)) line = line.slice(who.length);
+  return `<button class="gs-chip${flash.cls}"${flash.style} data-goto="live">
+    <span class="gs-clock">${live ? '<span class="live-dot"></span>' : ''}${esc(single ? legName(single) : betName(bet))}</span><span class="hb-line">${esc(line)}</span></button>`;
+}).join('');
 
 const note = (text) => `<div class="home-note">${text}</div>`;
 

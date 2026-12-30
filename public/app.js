@@ -10,7 +10,7 @@ import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
-import { SPORTS, gamesHtml, nextTry, onHome } from './home.js';
+import { SPORTS, betsHtml, gamesHtml, nextTry, onHome } from './home.js';
 import { createRequests, createLoop, labelFor, isOld, refreshMessage, thing } from './fresh.js';
 import { createSaved, isCurrent, makingRoom } from './saved.js';
 
@@ -188,6 +188,7 @@ async function poll() {
     const settled = checkBets();
     keepGames();
     if (state.tab === 'live') renderLive({ still: catchingUp });
+    else if (state.tab === 'home') renderHome({ still: catchingUp });
     else if (state.tab === 'history' && settled.length) renderHistory();
     return !data.errors.length;
   } catch (err) {
@@ -487,7 +488,7 @@ function trackedFor(eventId) {
 // to find it. Screens without scores have nothing.
 function onScreen() {
   const { scores, box, fx } = state;
-  if (state.tab === 'home') return onHome(state.home);
+  if (state.tab === 'home') return onHome(state.home, state);
   if (state.tab === 'live') {
     return [...openLegCounts().keys()].filter((id) => state.games[id])
       .map((id) => thing(`[data-age="${id}"]`, state.gameAt[id], [state.games[id]]));
@@ -551,7 +552,7 @@ function settleFinished() {
 // ---------------------------------------------------------------- news about bets
 
 // Screens where a leg that hits flashes on its card. Elsewhere a message names it.
-const SHOWS_LEGS = ['live'];
+const SHOWS_LEGS = ['home', 'live'];
 const FLASH_MS = 2200;   // two rounds of the flash in styles.css
 
 let news = { legs: [], bets: [] };   // not shown yet
@@ -835,8 +836,10 @@ function redraw(part, html, still) {
 
 const renderHome = safely(({ still = false } = {}) => {
   const view = $('#view');
+  const bets = betsHtml(state.bets, state.games, flashOf);
   const games = gamesHtml(state.home, { legCounts: openLegCounts(), pins: state.pins });
-  if (!$('.home-games', view)) view.innerHTML = '<div class="home-games"></div>';
+  if (!$('.home-games', view)) view.innerHTML = '<div class="gstrip home-bets"></div><div class="home-games"></div>';
+  redraw($('.home-bets', view), bets, still);
   redraw($('.home-games', view), games, still);
   checkAge();   // new scores can look the same as the old ones, but they aren't as old
 });
@@ -1721,7 +1724,7 @@ window.addEventListener('online', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { stopView(); switchVersion().catch(() => {}); return; }
   showNews();
-  if (state.tab === 'live') renderLive();
+  if (SHOWS_LEGS.includes(state.tab)) render();
   checkAge(); sync.now(); betLoop.start(); startView();
   arrived = { at: Date.now(), touched: false };
   switchVersion().catch(() => {});

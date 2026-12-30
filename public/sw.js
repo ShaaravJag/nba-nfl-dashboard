@@ -4,22 +4,22 @@
 // The browser compares this file with the site's by itself each time the app is
 // opened. `npm run stamp` changes the two values below whenever an app file
 // changes, so a different sw.js means there's a new version to download.
-const VERSION = 'bt-d5cc2bd91e89';
+const VERSION = 'bt-d21087eab696';
 const FILES = {
   '/': '673ca24ec864fe561d725cb0624a451f10b76b5aa4eeba68253691d398cc2b0d',
-  '/app.js': 'c53b34c52ddfaa0036a746e75045815bde98c036bed04772996c943cc0a8002c',
+  '/app.js': '09c42800c6d94890e9d839db8e31c41ee759d9dbda9bc1755af12c43d1ca75a2',
   '/config.js': 'dc0c076f917ca0109824c9ba9356f318e0e701571343b39bbbbb11352ac5c650',
   '/fantasy.js': '9afb363985599a938214fef8f0b1a71e01481f4de1e3a2ce0e31d5a093a09891',
   '/feed.js': '8226815e1d69963e934dbbcbad937018b04c35089f8d9adfc8f087885f5f67d7',
   '/fresh.js': '26a76c94a4aafb041b87e34300a79669eae7718cbd0d6510c173e17984c31f27',
-  '/home.js': 'b2e2ae083818ffc10fc81d7e2f0c7722c03f16f7e923e09ddb343e2536b19be0',
+  '/home.js': 'fb035a2a05205b7c580690ede953385ed5de814af83ad050f0345f113be27b7c',
   '/import-prompt.js': '9789d00d4a5d28ef743e85c2c019e57fc7f1d4ce144dcb05adb33d841ac23ca6',
   '/manifest.json': '32e4b5fb24f917f40bec910df31728506669e7b453321c207a6d3d6ac508dfde',
-  '/markets.js': 'c15c204e03cc042e6109941bd084f37ad5c6711d5f6b326f9cdab6951db4addc',
+  '/markets.js': 'dee3aa133d679210027e13f8406c1c3c238df8d6fc33a27286e096f1b2f609e8',
   '/merge.js': 'fee9a39f6eb7707a0d27802d5911b81ff5477663d72203b6b75c878995c9edb0',
   '/saved.js': 'ef4c7732bd06046e77f44c823cd69467609fae0e92a5159cbe836331d51b7b0e',
-  '/scores.js': '85c7b7edb34ad960e48a4f12920501251a37ed4723b92ffb5c19d2b3e0f94007',
-  '/styles.css': '6c1779b0164af67198d98f97c8f3e99e15df3cde23d54bd260d1d4fd99479ffe',
+  '/scores.js': '880efff99a817378e02de515ed326ab75e59ebdc118eb9057759460d22d68af9',
+  '/styles.css': 'dd23abf5212aa0f8b3ced7ad170c0db546132f28d332d53c293d70a96ac71b75',
   '/sync.js': 'b78dec012de8942e299c5fa7d38dc1bbb4e17b1171731699224ceb4e70a3ff81',
   '/ui.js': '16cd34c5d62a6a178707cd675485a6d24e40f7072e2a2c9980113ee42848a26f',
 };

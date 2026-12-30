@@ -328,17 +328,18 @@ export function betNews(bets, gamesById, seen) {
   return { seen: now, legs, bets: news };
 }
 
-/** What a bet is called: "2-leg parlay". */
+/** What a bet is called on its card: "2-leg parlay". */
 export const betName = (bet) => (bet.legs.length > 1 ? `${bet.legs.length}-leg parlay` : 'Straight bet');
 
 /** "Damian Lillard", or "POR Moneyline" for a leg on a team. */
-const legName = (leg) => leg.playerName || [leg.teamAbbr, MARKETS[leg.market]?.label || leg.rawLabel || 'Leg'].filter(Boolean).join(' ');
+export const legName = (leg) => leg.playerName || [leg.teamAbbr, MARKETS[leg.market]?.label || leg.rawLabel || 'Leg'].filter(Boolean).join(' ');
 
 /** Settled bets and legs that hit, in one line: "2-leg parlay lost · Damian Lillard hit". */
 export function newsText({ bets, legs }) {
   const parts = Object.entries({ won: 'won', lost: 'lost', push: 'pushed', void: 'voided' }).map(([status, word]) => {
     const some = bets.filter((b) => b.result.status === status);
-    return some.length > 1 ? `${some.length} bets ${word}` : some.length && `${betName(some[0])} ${word}`;
+    if (some.length !== 1) return some.length && `${some.length} bets ${word}`;
+    return `${some[0].legs.length > 1 ? betName(some[0]) : `${legName(some[0].legs[0])} bet`} ${word}`;
   });
   const names = [...new Set(legs.map(legName))];
   parts.push(names.length > 2 ? `${names.length} legs hit` : names.length && `${names.join(' and ')} hit`);
