@@ -68,12 +68,12 @@ printf '%s\n' scripts/test-*.mjs | xargs -P 6 -n 1 node
   - Files: `public/fresh.js`, `public/app.js`, `public/styles.css`, `scripts/test-refresh.mjs`
   - Size: M
 
-- [ ] **Task 5: Old scores stop looking live**
+- [x] **Task 5: Old scores stop looking live**
   - Acceptance:
-    - [ ] On Games, a box score and Fantasy, live dots stop blinking and turn grey when out of date.
+    - [x] On Games, a box score and Fantasy, live dots stop blinking and turn grey when out of date.
           Scores stay, and the dots return after the next good update
-    - [ ] On Live, only the failing game goes grey, along with its "LIVE" badge
-    - [ ] A bet whose game never loaded says "Couldn't load this game. Retrying."
+    - [x] On Live, only the failing game goes grey, along with its "LIVE" badge
+    - [x] A bet whose game never loaded says "Couldn't load this game. Retrying."
   - Verify: by hand with the API failing, at 375x812 and 1280x800. Scrolling and animations are
     undisturbed
   - Depends on: 4

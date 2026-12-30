@@ -9,7 +9,7 @@ import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter } from './ui.js';
-import { createRequests, createLoop, labelFor } from './fresh.js';
+import { createRequests, createLoop, labelFor, isOld } from './fresh.js';
 
 const PREFS_KEY = 'bt.prefs.v1';
 const FX_KEY = 'bt.fantasyKey';   // unlocks /api/fantasy; per device, never synced
@@ -33,9 +33,9 @@ const state = {
   prefs,
   games: {},
   gameAt: {},         // event id -> when that game last arrived
+  gameFailed: new Set(),   // event ids the last update couldn't load
   slate: null,
   tab: 'live',
-  lastFetch: 0,
   legStatus: {},      // legId -> last seen status, drives the flash + beep
   draft: newDraft(prefs.book),
   picker: newPicker(),
@@ -133,14 +133,16 @@ async function poll() {
     const data = await get('bets', `/api/live?${params}`);
     if (!data) return null;
     Object.assign(state.games, data.games);
-    state.lastFetch = Date.now();
     // A game that failed is only listed in data.errors, so it keeps its old time.
-    for (const id of Object.keys(data.games)) state.gameAt[id] = state.lastFetch;
+    for (const id of Object.keys(data.games)) state.gameAt[id] = Date.now();
+    state.gameFailed = new Set(data.errors.map((e) => e.id));
     settleFinished();
     if (state.tab === 'live') renderLive();
     return true;
   } catch (err) {
     console.warn('poll failed', err);
+    state.gameFailed = new Set([...bySport.nba, ...bySport.nfl]);
+    if (state.tab === 'live') renderLive();
     return false;
   }
 }
@@ -326,29 +328,40 @@ function trackedFor(eventId) {
   return map;
 }
 
-// Everything on screen that can go out of date, as fresh.js wants it. Screens
-// without scores have nothing.
-const over = (games) => games.length > 0 && games.every((g) => g.state === 'post');
-const inPlay = (games) => games.some((g) => g.state === 'in');
+// Everything on screen that can go out of date, as fresh.js wants it, and where
+// to find it. Screens without scores have nothing.
+const thing = (where, at, games) => ({
+  where, at, live: games.some((g) => g.state === 'in'), final: games.length > 0 && games.every((g) => g.state === 'post'),
+});
 function onScreen() {
   const { scores, box, fx } = state;
   if (state.tab === 'live') {
     return [...openLegCounts().keys()].filter((id) => state.games[id])
-      .map((id) => ({ at: state.gameAt[id], live: inPlay([state.games[id]]), final: over([state.games[id]]) }));
+      .map((id) => thing(`[data-age="${id}"]`, state.gameAt[id], [state.games[id]]));
   }
-  if (state.tab === 'games' && scores.data) return [{ at: scores.at, live: inPlay(scores.data.games), final: over(scores.data.games) }];
-  if (state.tab === 'game' && box?.data) return [{ at: box.at, live: inPlay([box.data]), final: over([box.data]) }];
-  if (state.tab === 'fantasy' && fx.data) return [{ at: fx.at, live: fx.data.live, final: fx.data.leagues.every((l) => l.final) }];
+  if (state.tab === 'games' && scores.data) return [thing('.gtile', scores.at, scores.data.games)];
+  if (state.tab === 'fantasy' && fx.data) {
+    return [{ where: '.fx-game, .fx-chip-name', at: fx.at, live: fx.data.live, final: fx.data.leagues.every((l) => l.final) }];
+  }
+  if (state.tab === 'game' && box?.data) {
+    const strip = scores.data ? [{ ...thing('.gs-chip', scores.at, scores.data.games), aside: true }] : [];
+    return [thing('.box-head, .fd-strip', box.at, [box.data]), ...strip];
+  }
   return [];
 }
 
+// Updates the header, and greys the live dots on whatever is out of date.
+// Neither redraws anything, which would disturb scrolling and animations.
 function checkAge() {
-  const { is, text } = labelFor(onScreen());
+  const things = onScreen();
+  const { is, text } = labelFor(things.filter((t) => !t.aside));
   $('.pulse').dataset.is = is;
   $('#pulse-text').textContent = text;
+  for (const t of things) document.querySelectorAll(t.where).forEach((n) => n.classList.toggle('old', isOld(t)));
 }
 // On its own timer, so an age keeps counting even if no request ever finishes.
 setInterval(checkAge, 5000);
+// A redraw clears the grey, so this puts it back before anything is painted.
 new MutationObserver(checkAge).observe($('#view'), { childList: true });
 
 /** Freeze a bet's outcome once every game involved has ended. */
@@ -445,10 +458,9 @@ function tipoff(g) {
 
 function gameStripHtml(g, leg) {
   if (!g) {
-    // Before the first fetch lands this is loading, not missing.
-    return leg.eventId && !state.lastFetch
-      ? '<div class="gamestrip"><span class="skel" style="width:46%"></span></div>'
-      : '<div class="gamestrip"><span>Waiting for game data</span></div>';
+    const text = !leg.eventId ? 'Waiting for game data'
+      : state.gameFailed.has(leg.eventId) ? "Couldn't load this game. Retrying." : '';
+    return `<div class="gamestrip">${text ? `<span>${text}</span>` : '<span class="skel" style="width:46%"></span>'}</div>`;
   }
   // Before tip-off the start time says "not yet" on its own.
   const badge = g.state === 'in' ? '<span class="badge-live">LIVE</span>'
@@ -530,7 +542,7 @@ function legHtml(leg, res) {
   const meta = leg.sport === 'nba' && isPlayer && player && g?.state !== 'pre'
     ? `<span class="pmeta">${player.stats?.min ?? 0} MIN &middot; ${player.stats?.pf ?? 0} PF</span>` : '';
 
-  return `<div class="leg ${res.status}${flash}" data-leg="${leg.id}">
+  return `<div class="leg ${res.status}${flash}" data-leg="${leg.id}" data-age="${esc(leg.eventId)}">
     ${gameStripHtml(g, leg)}
     <div class="leg-body">
       ${teamsHtml(g)}

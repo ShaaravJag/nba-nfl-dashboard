@@ -384,6 +384,11 @@ textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, SFMon
 .gt-bets { margin-left: auto; padding: 2px 6px; border-radius: 5px; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); background: var(--accent-soft); }
 .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); flex: none; animation: blink 1.6s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .35; } }
+/* Out of date: the score stays, but nothing claims to be live. */
+.old .live-dot { background: var(--dim); animation: none; }
+.old .badge-live { color: var(--muted); background: var(--card-2); }
+/* A bet's own tag, once none of its live games are current. */
+.bet:has(.old .badge-live):not(:has(.leg:not(.old) .badge-live)) .pill.live { color: var(--muted); background: var(--card-2); }
 .ball { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber); vertical-align: middle; }
 
 /* A leg's game strip opens that game's box score. */
