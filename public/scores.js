@@ -3,6 +3,7 @@
 // markets.js has for settlement.
 
 import { icon } from './ui.js';
+import { isYours } from './teams.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -60,15 +61,16 @@ const oddsText = (odds) => [odds?.spread, odds?.total != null ? `O/U ${odds.tota
 
 export const pinKey = (g) => `${g.sport}:${g.id}`;
 
-// Pinned games, then live games (yours first), then upcoming (yours first),
-// then finals -- a finished bet game drops in with the other finals. Each
-// group runs earliest start first.
+// Pinned games, then games of teams you follow, then the rest. The last two each
+// go live (your bets first), upcoming (your bets first), then finals -- a
+// finished bet game drops in with the other finals. Each group runs earliest
+// start first.
 const STATE_RANK = { in: 1, pre: 3, post: 5 };
 export function sortGames(games, { pins = {}, legCounts = new Map() } = {}) {
   const group = (g) => {
     if (pins[pinKey(g)]) return 0;
-    const rank = STATE_RANK[g.state] ?? 3;
-    return rank < 5 && legCounts.get(g.id) ? rank : rank + (rank < 5 ? 1 : 0);
+    const rank = (STATE_RANK[g.state] ?? 3) + (isYours(pins, g) ? 0 : 5);
+    return g.state === 'post' || legCounts.get(g.id) ? rank : rank + 1;
   };
   return [...games].sort((a, b) => group(a) - group(b)
     || String(a.start).localeCompare(String(b.start)) || String(a.id).localeCompare(String(b.id)));

@@ -14,14 +14,14 @@ isn't listed each time.
 
 ## Phase 1: Following a team
 
-- [ ] **Task 1: The list and the order**
+- [x] **Task 1: The list and the order**
   - Nothing can be followed yet. Also adds the approved additions to the spec.
   - Acceptance:
-    - [ ] The list has 30 NBA and 32 NFL teams, with no id repeated within a sport
-    - [ ] Pinned games come first, then followed teams' games, then the rest, in each state. This
+    - [x] The list has 30 NBA and 32 NFL teams, with no id repeated within a sport
+    - [x] Pinned games come first, then followed teams' games, then the rest, in each state. This
           holds on Home, on Games within each NFL day, and in the strip above a box score
-    - [ ] Following no teams gives exactly the order from before, on real scoreboards
-    - [ ] Following an NBA team never moves an NFL game with the same team id, or the other way round
+    - [x] Following no teams gives exactly the order from before, on real scoreboards
+    - [x] Following an NBA team never moves an NFL game with the same team id, or the other way round
   - Verify: `node scripts/test-teams.mjs`
   - Depends on: none
   - Files: `public/teams.js` (new), `public/scores.js`, `public/index.html`,

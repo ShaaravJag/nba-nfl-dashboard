@@ -72,16 +72,23 @@ The order on Home, on Games and in the strip above a box score becomes:
   finished game of your team stays above other teams' live games.
 - A game between two teams you follow shows once.
 - Games still shows the NFL week day by day, so your team comes first within its day.
-- A small heart sits beside the name of each team you follow. The star still means pinned.
+- A small heart sits beside the name of each team you follow. The star still means pinned. The strip
+  above a box score shows no team names, so it has no hearts.
 - If you follow no teams, the order is exactly as it is now.
 
 ### 2. Two places to follow a team
 
 - **Settings** gets a "Your teams" panel at the top, with an NBA/NFL switch and a button for every
-  team. Tap a team to follow it, and tap again to unfollow.
-- **A box score** gets a Follow button under each team, which says "Following" once you do.
+  team. Tap a team to follow it, and tap again to unfollow. Most phones show four teams per row, and
+  those narrower than 375 pixels show three.
+- The logos there are ESPN's smaller copies, from the same site as now. At the size the app uses
+  elsewhere, the 30 NBA logos would take 1.7 MB; these take 0.15 MB.
+- **A box score** gets a Follow button for each team, which says "Following" once you do. They have a
+  row of their own at the bottom of the header, each on its team's side. Beside the scores they
+  don't fit on most phones.
 - While you follow no teams, a line below the games on Home says "Follow your teams to see their
-  games first" and opens Settings. It's gone once you follow one.
+  games first" and opens Settings. It's gone once you follow one, and never shows without games
+  above it.
 - Teams outside the list, such as the All-Star sides, have no Follow button.
 
 ### 3. Your teams reach your other devices
@@ -114,8 +121,8 @@ week and this season's NFL weeks 16 to 18. All 62 teams appeared, with the same 
 
 - Test the order directly with made-up games: pinned, followed, both and neither, in each state, for
   both sports. The two sports share all 30 NBA ids, so check that following one never moves the other.
-- Test syncing with the simulated devices the sync suite uses, including one that saves the way
-  older versions do.
+- Test syncing in `scripts/test-sync.mjs`, which has simulated devices, including one that saves the
+  way older versions do.
 - By hand: a copy of the app with sync turned off, in a separate Chrome with an empty profile, at
   phone and laptop sizes.
 
@@ -131,7 +138,8 @@ week and this season's NFL weeks 16 to 18. All 62 teams appeared, with the same 
 
 ## Success Criteria
 
-Each is a test in `scripts/test-teams.mjs` unless marked otherwise.
+Each is a test in `scripts/test-teams.mjs` unless marked otherwise. The two about other devices are in
+`scripts/test-sync.mjs`.
 
 - [ ] Pinned games come first, then followed teams' games, then the rest, on Home, on Games and in
       the strip above a box score.

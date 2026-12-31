@@ -1,0 +1,86 @@
+// Proves the teams you follow come first, stay followed, and never disturb the
+// order of anything else. Nothing here uses the network.
+import { scoreboardHtml, otherGamesHtml } from '../public/scores.js';
+import { gamesHtml } from '../public/home.js';
+import { TEAMS, teamKey } from '../public/teams.js';
+
+let failures = 0;
+function check(label, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok ? '' : `\n        expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`}`);
+}
+
+const side = (id) => ({ id, abbr: id, name: id, short: id, score: 0, logo: '', record: '1-1', winner: false, linescores: [] });
+/** A game as the API returns it, between the teams with ids `away` and `home`. */
+const game = (id, sport, state, hour, away = `${id}a`, home = `${id}h`, day = '27') => ({
+  id, sport, state, start: `2026-12-${day}T${hour}:00Z`, broadcast: '', odds: null, away: side(away), home: side(home),
+  statusDetail: { pre: '12/27 - 1:00 PM EST', in: '5:49 - 2nd', post: 'Final' }[state],
+});
+const follow = (...teams) => Object.fromEntries(teams.map((t) => [teamKey(...t.split(':')), 1]));
+
+const NOW = Date.parse('2026-12-27T23:30:00Z');
+const opened = (html) => [...html.matchAll(/data-open-game="\w+:([^"]+)"/g)].map((m) => m[1]);
+const none = new Map();
+/** The order of the same games on Home, on Games and in the strip above a box score. */
+function orders(games, pins = {}, legCounts = none) {
+  const board = (sport) => ({ data: { sport, today: '20261227', games: games.filter((g) => g.sport === sport) }, at: NOW, saved: false, error: null });
+  return {
+    home: opened(gamesHtml({ nba: board('nba'), nfl: board('nfl') }, { legCounts, pins, now: NOW })),
+    nba: opened(scoreboardHtml({ sport: 'nba', ...board('nba') }, { legCounts, pins })),
+    nfl: opened(scoreboardHtml({ sport: 'nfl', week: 16, ...board('nfl') }, { legCounts, pins })),
+    strip: opened(otherGamesHtml(games.filter((g) => g.sport === 'nba'), 'x', { legCounts, pins })),
+  };
+}
+
+// ----------------------------------------------------------------- the list
+{
+  check('There are 30 NBA and 32 NFL teams', [TEAMS.nba.length, TEAMS.nfl.length], [30, 32]);
+  for (const sport of ['nba', 'nfl']) {
+    check(`No id or name is repeated in the ${sport.toUpperCase()}`, [0, 1, 2].map((i) => new Set(TEAMS[sport].map((t) => t[i])).size), Array(3).fill(TEAMS[sport].length));
+    check('... and they are listed by name', TEAMS[sport].map((t) => t[2]), TEAMS[sport].map((t) => t[2]).sort((a, b) => a.localeCompare(b)));
+  }
+  check('Each has an id, an abbreviation and a name', Object.values(TEAMS).flat().filter((t) => !/^\d+$/.test(t[0]) || !/^[A-Z]{2,4}$/.test(t[1]) || !t[2]), []);
+}
+
+// ----------------------------------------------------------------- the order
+{
+  // Listed latest first, so nothing is in order by accident.
+  const games = [
+    game('final', 'nba', 'post', '18'), game('myFinal', 'nba', 'post', '19', '13'),
+    game('soon', 'nba', 'pre', '23'), game('mySoon', 'nba', 'pre', '23', '5', '2'),
+    game('live', 'nba', 'in', '21'), game('myLive', 'nba', 'in', '22', '9', '7'),
+    game('pinned', 'nba', 'post', '17'),
+  ];
+  const before = ['pinned', 'live', 'myLive', 'mySoon', 'soon', 'final', 'myFinal'];
+  const pin = { 'nba:pinned': 1 };
+  const plain = orders(games, pin);
+  check('Following no teams, the order is what it always was', [plain.home, plain.nba, plain.strip], Array(3).fill(before));
+
+  const mine = orders(games, { ...pin, ...follow('nba:13', 'nba:2', 'nba:9') });
+  const after = ['pinned', 'myLive', 'mySoon', 'myFinal', 'live', 'soon', 'final'];
+  check('Pinned games come first, then your teams\' (live, upcoming, final), then the rest: on Home', mine.home, after);
+  check('... on Games', mine.nba, after);
+  check('... and in the strip above a box score', mine.strip, after);
+
+  check('A pinned game of your team stays with the pinned ones', orders(games, { ...pin, 'nba:myFinal': 1, ...follow('nba:13', 'nba:9') }).nba.slice(0, 3), ['pinned', 'myFinal', 'myLive']);
+  check('A game between two of your teams is there once', orders(games, follow('nba:5', 'nba:2')).nba.filter((id) => id === 'mySoon').length, 1);
+  check('A game you bet on still comes first among the live ones that aren\'t your teams\'',
+    orders([...games, game('bet', 'nba', 'in', '22')], follow('nba:9'), new Map([['bet', 1]])).nba.slice(0, 3), ['myLive', 'bet', 'live']);
+}
+{
+  // Both sports use the numbers 1 to 30.
+  const games = [game('nflLive', 'nfl', 'in', '20', '13'), game('nbaLive', 'nba', 'in', '19', '13'), game('other', 'nba', 'in', '18')];
+  check('Following an NBA team moves its game only, not the NFL team with the same number', orders(games, follow('nba:13')).home, ['nbaLive', 'other', 'nflLive']);
+  check('... and the other way round', orders(games, follow('nfl:13')).home, ['nflLive', 'other', 'nbaLive']);
+}
+{
+  const games = [
+    game('thu', 'nfl', 'post', '20', '1', '2', '24'), game('sun', 'nfl', 'post', '18'), game('mySun', 'nfl', 'post', '21', '33'),
+    game('mon', 'nfl', 'pre', '20', '3', '4', '28'),
+  ];
+  check('In an NFL week, your team comes first within its day', orders(games, follow('nfl:33')).nfl, ['thu', 'mySun', 'sun', 'mon']);
+}
+
+console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
+process.exit(failures === 0 ? 0 : 1);
