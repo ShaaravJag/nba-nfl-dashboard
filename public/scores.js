@@ -3,7 +3,7 @@
 // markets.js has for settlement.
 
 import { icon } from './ui.js';
-import { follows, isYours } from './teams.js';
+import { followButtonHtml, follows, isYours } from './teams.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -201,7 +201,7 @@ export function scoreboardHtml(scores, { legCounts, pins = {} }) {
 
 // --- box score --------------------------------------------------------------
 
-function boxHeaderHtml(b) {
+function boxHeaderHtml(b, pins) {
   const final = b.state === 'post';
   const team = (s) => `<div class="bh-team${final && !s.winner ? ' lose' : ''}">
       ${s.logo ? `<img src="${esc(s.logo)}" alt="">` : ''}
@@ -213,6 +213,7 @@ function boxHeaderHtml(b) {
     <div class="bh-mid"><div class="bh-status${live ? ' live' : ''}">${live ? '<span class="live-dot"></span>' : ''}${esc(statusText(b))}</div>
       ${b.broadcast ? `<div class="bh-net">${esc(b.broadcast)}</div>` : ''}</div>
     ${score(b.home)}${team(b.home)}
+    ${followButtonHtml(pins, b.sport, b.away.id, 'away')}${followButtonHtml(pins, b.sport, b.home.id, 'home')}
   </div>`;
 }
 
@@ -352,7 +353,7 @@ export function otherGamesHtml(games, currentId, ctx = {}) {
   return `<div class="gstrip" data-scroll-key="gstrip">${chips.join('')}</div>`;
 }
 
-export function boxScoreHtml(b, { side, tracked, error, from, wide = false, feedPanel = '', strip = '', gameStrip = '' }) {
+export function boxScoreHtml(b, { side, tracked, error, from, wide = false, feedPanel = '', strip = '', gameStrip = '', pins = {} }) {
   const back = `${gameStrip}<button class="back-btn" data-back>${icon('left')}${{ home: 'Home', live: 'Bets' }[from] || 'Games'}</button>`;
   if (!b) {
     if (error) return `${back}<div class="empty"><div class="title">${esc(error)}</div><div class="note">Retrying automatically.</div><button class="btn ghost sm" data-retry style="margin-top:14px">Try again</button></div>`;
@@ -362,7 +363,7 @@ export function boxScoreHtml(b, { side, tracked, error, from, wide = false, feed
       ${line(100)}${line(100)}</div>
       <div class="skel-box">${[92, 84, 88, 76, 90, 70].map(line).join('')}</div>`;
   }
-  const parts = [back, boxHeaderHtml(b)];
+  const parts = [back, boxHeaderHtml(b, pins)];
   if (b.state !== 'pre') parts.push(linescoreHtml(b));
   if (b.run) {
     parts.push(`<div class="run-line"><b>${esc(b.run.teamAbbr)}</b> on a ${b.run.for}-${b.run.against} run <span>&middot; last ${esc(b.run.span)}</span></div>`);

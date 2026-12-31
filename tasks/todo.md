@@ -76,14 +76,14 @@ isn't listed each time.
   - Files: `public/scores.js`, `public/index.html`, `public/styles.css`, `scripts/test-teams.mjs`
   - Size: S
 
-- [ ] **Task 5: Follow in a box score**
+- [x] **Task 5: Follow in a box score**
   - Acceptance:
-    - [ ] Each team has a Follow button that says "Following" once you do, before, during and after a
+    - [x] Each team has a Follow button that says "Following" once you do, before, during and after a
           game
-    - [ ] A team that isn't in the list, like an All-Star side, gets no button
-    - [ ] The header fits from 320 pixels wide with both teams followed and three-digit scores
-    - [ ] Taps work while the score is updating, and your place on a keyboard stays on the button
-    - [ ] The strip above changes its order at once, and Back shows the new order
+    - [x] A team that isn't in the list, like an All-Star side, gets no button
+    - [x] The header fits from 320 pixels wide with both teams followed and three-digit scores
+    - [x] Taps work while the score is updating, and your place on a keyboard stays on the button
+    - [x] The strip above changes its order at once, and Back shows the new order
   - Verify: `node scripts/test-teams.mjs`; by hand with a live game
   - Depends on: 4
   - Files: `public/teams.js`, `public/scores.js`, `public/app.js`, `public/styles.css`,

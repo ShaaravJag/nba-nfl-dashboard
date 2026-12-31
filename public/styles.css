@@ -434,6 +434,15 @@ textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, SFMon
 .bh-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .bh-status.live { color: var(--text); }
 .bh-net { margin-top: 2px; font-size: 10.5px; color: var(--dim); }
+/* A row of their own: beside three-digit scores they don't fit on a phone. */
+.bh-fav {
+  grid-row: 2; display: inline-flex; align-items: center; gap: 4px; height: 28px; margin-top: 4px; padding: 0 8px; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: 99px; font-size: 11px; font-weight: 700; color: var(--muted);
+}
+.bh-fav.away { grid-column: 1 / 3; justify-self: start; }
+.bh-fav.home { grid-column: 4 / 6; justify-self: end; }
+.bh-fav .i { width: 12px; height: 12px; }
+.bh-fav.on { color: var(--pink); border-color: currentColor; }
 
 .linescore { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 12px; }
 .linescore th { padding: 4px; font-size: 10px; font-weight: 700; color: var(--dim); text-align: center; }

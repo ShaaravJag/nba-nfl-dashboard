@@ -920,6 +920,7 @@ const renderBox = safely(() => {
   const lefts = new Map([...view.querySelectorAll('[data-scroll-key]')].map((n) => [n.dataset.scrollKey, n.scrollLeft]));
   const colTop = view.querySelector('.col-feed')?.scrollTop || 0;
   const anchor = feedAnchor(wide ? view.querySelector('.col-feed') : view);
+  const focused = view.contains(document.activeElement) && document.activeElement.dataset.follow;
 
   // Plays that arrived since the last render flash once.
   const ids = feedIds(data);
@@ -936,7 +937,7 @@ const renderBox = safely(() => {
   }) : '';
   const snap = snapshot(view);
   view.innerHTML = boxScoreHtml(data, {
-    side: box.side || 'feed', tracked: trackedFor(box.id), error: box.error, from: box.from,
+    side: box.side || 'feed', tracked: trackedFor(box.id), error: box.error, from: box.from, pins: state.pins,
     wide, feedPanel, strip: data ? latestPlayHtml(data) : '',
     gameStrip: state.scores.sport === box.sport
       ? otherGamesHtml(state.scores.data?.games, box.id, { pins: state.pins, legCounts: openLegCounts() }) : '',
@@ -958,6 +959,7 @@ const renderBox = safely(() => {
   view.scrollTop = top;
   const col = view.querySelector('.col-feed');
   if (col) col.scrollTop = colTop;
+  if (focused) view.querySelector(`[data-follow="${focused}"]`)?.focus({ preventScroll: true });
   restoreAnchor(wide ? col : view, anchor);
 });
 
@@ -1470,7 +1472,9 @@ document.addEventListener('click', async (ev) => {
   if (t.dataset.follow) {
     toggleTeam(state.pins, t.dataset.follow);
     persist();
-    showFollowed();
+    if (state.tab === 'settings') return showFollowed();
+    state.box.stripFor = null;   // this game just moved in the strip, so bring it back into view
+    render();
     return;
   }
   if (t.dataset.teams) {

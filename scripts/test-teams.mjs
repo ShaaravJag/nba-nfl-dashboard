@@ -1,7 +1,7 @@
 // Proves the teams you follow come first, stay followed, and never disturb the
 // order of anything else. Nothing here uses the network.
 import { readFile } from 'node:fs/promises';
-import { freshPins, scoreboardHtml, otherGamesHtml } from '../public/scores.js';
+import { boxScoreHtml, freshPins, scoreboardHtml, otherGamesHtml } from '../public/scores.js';
 import { gamesHtml } from '../public/home.js';
 import { TEAMS, follows, teamKey, teamButtonsHtml, toggleTeam } from '../public/teams.js';
 
@@ -126,6 +126,18 @@ function orders(games, pins = {}, legCounts = none) {
   check('Pinning adds no heart, and following fills no star', [names(home({ 'nba:a': 1 })).join('').includes('+'), /gt-pin on/.test(home(follow('nba:13')))], [false, false]);
   const page = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   check('The page has a heart to draw', page.includes('<symbol id="i-heart"'), true);
+}
+
+// ---------------------------------------------------- following in a box score
+{
+  const box = (state, away, home, sport = 'nba') => ({ ...game('a', sport, state, '20', away, home), injuries: [], leaders: [], teams: [{ groups: [] }, { groups: [] }] });
+  const buttons = (b, pins = {}) => [...boxScoreHtml(b, { side: 'away', tracked: none, pins }).matchAll(/<button class="bh-fav ([^"]+)" data-follow="([^"]+)" aria-label="([^"]+)">.*?<\/svg>(\w+)<\/button>/gs)]
+    .map(([, cls, key, label, text]) => [cls, key, label, text].join(' | '));
+  const both = ['away | team:nba:13 | Follow the Lakers | Follow', 'home | team:nba:9 | Follow the Warriors | Follow'];
+  check('A box score has a Follow button for each team: before, during and after the game', ['pre', 'in', 'post'].map((state) => buttons(box(state, '13', '9'))), Array(3).fill(both));
+  check('It says Following once you do', buttons(box('in', '13', '9'), follow('nba:9')), [both[0], 'home on | team:nba:9 | Following the Warriors | Following']);
+  check('An NFL team with the same number is another team', buttons(box('in', '13', '9', 'nfl'), follow('nba:9'))[1], 'home | team:nfl:9 | Follow the Packers | Follow');
+  check('All-Star sides, which aren\'t in the list, get no button', buttons(box('in', '132374', '132375')), []);
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);

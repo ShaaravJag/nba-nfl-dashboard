@@ -1,6 +1,8 @@
 // The teams you can follow. Following one keeps an entry among the pins, so sync
 // carries it like a pin. Even a device with an older version passes it on.
 
+import { icon } from './ui.js';
+
 // ESPN's id, abbreviation and name for each team, by name. The abbreviation is
 // also what ESPN calls the logo.
 export const TEAMS = {
@@ -50,3 +52,12 @@ const smallLogo = (sport, abbr) => `https://a.espncdn.com/combiner/i?img=/i/team
 /** A button per team, for Settings. aria-pressed says whether you follow it, to the styles as well. */
 export const teamButtonsHtml = (pins, sport) => TEAMS[sport].map(([id, abbr, name]) =>
   `<button data-follow="${teamKey(sport, id)}" aria-pressed="${follows(pins, sport, id)}"><img src="${smallLogo(sport, abbr)}" alt="">${name}</button>`).join('');
+
+/** The button for one side of a box score, or nothing for a team that isn't in the list, like an All-Star side. */
+export function followButtonHtml(pins, sport, id, side) {
+  const name = TEAMS[sport].find((t) => t[0] === id)?.[2];
+  if (!name) return '';
+  const on = follows(pins, sport, id);
+  const word = on ? 'Following' : 'Follow';
+  return `<button class="bh-fav ${side}${on ? ' on' : ''}" data-follow="${teamKey(sport, id)}" aria-label="${word} the ${name}">${icon('heart', on ? 'solid' : '')}${word}</button>`;
+}
