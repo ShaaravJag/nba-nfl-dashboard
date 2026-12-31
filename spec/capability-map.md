@@ -16,7 +16,7 @@ Build order: `safe-sync` → `honest-refresh` → `faster-start` → `home` → 
 
 Each module gets its own spec in this folder, `SPEC-<module id>.md`, written and approved
 before its code. `safe-sync`, `honest-refresh`, `faster-start` and `home` are built, and
-`favorite-teams` has no spec yet.
+`favorite-teams` has an approved spec.
 
 ## Decisions already made
 
