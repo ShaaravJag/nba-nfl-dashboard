@@ -28,13 +28,13 @@ isn't listed each time.
     `scripts/test-teams.mjs` (new), `package.json`, `spec/SPEC-favorite-teams.md`
   - Size: M
 
-- [ ] **Task 2: Keeping and syncing teams**
+- [x] **Task 2: Keeping and syncing teams**
   - Acceptance:
-    - [ ] A followed team is still followed after a week, while a pin still goes after 3 days
-    - [ ] Following and unfollowing reach a second device, and changes made offline aren't lost
-    - [ ] A device that saves the way older versions do doesn't erase a followed team, or bring back
+    - [x] A followed team is still followed after a week, while a pin still goes after 3 days
+    - [x] Following and unfollowing reach a second device, and changes made offline aren't lost
+    - [x] A device that saves the way older versions do doesn't erase a followed team, or bring back
           one you unfollowed
-    - [ ] `sync.js` and `merge.js` are unchanged, and so are the existing sync tests
+    - [x] `sync.js` and `merge.js` are unchanged, and so are the existing sync tests
   - Verify: `node scripts/test-teams.mjs`; `node scripts/test-sync.mjs`
   - Depends on: 1
   - Files: `public/teams.js`, `public/scores.js`, `public/app.js`, `scripts/test-teams.mjs`,

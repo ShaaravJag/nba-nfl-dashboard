@@ -34,5 +34,12 @@ export const TEAMS = {
 export const teamKey = (sport, id) => `team:${sport}:${id}`;
 export const follows = (pins, sport, id) => !!pins[teamKey(sport, id)];
 
+// Pins drop off after a few days, on every version of the app. The last date
+// there is never gets that old.
+const FOREVER = 8640000000000000;
+export function toggleTeam(pins, key) {
+  if (pins[key]) delete pins[key]; else pins[key] = FOREVER;
+}
+
 /** Is one of your teams playing in this game? */
 export const isYours = (pins, g) => [g.away, g.home].some((s) => follows(pins, g.sport, s?.id));

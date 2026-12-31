@@ -61,6 +61,14 @@ const oddsText = (odds) => [odds?.spread, odds?.total != null ? `O/U ${odds.tota
 
 export const pinKey = (g) => `${g.sport}:${g.id}`;
 
+const PIN_DAYS = 3;          // pinned games drop off after this, so finished ones don't pile up
+
+// { "nba:401909868": pinnedAt }, minus anything older than PIN_DAYS.
+export function freshPins(pins) {
+  const cutoff = Date.now() - PIN_DAYS * 86400000;
+  return Object.fromEntries(Object.entries(pins || {}).filter(([, at]) => at > cutoff));
+}
+
 // Pinned games, then games of teams you follow, then the rest. The last two each
 // go live (your bets first), upcoming (your bets first), then finals -- a
 // finished bet game drops in with the other finals. Each group runs earliest

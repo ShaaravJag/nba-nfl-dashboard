@@ -2,6 +2,8 @@
 // Nothing here touches the network or a real sync row.
 import { merge, recordOf, markEdited, waitingCount } from '../public/merge.js';
 import { createSync, loadSaved, statusText } from '../public/sync.js';
+import { freshPins } from '../public/scores.js';
+import { toggleTeam } from '../public/teams.js';
 
 let failures = 0;
 function check(label, actual, expected) {
@@ -282,6 +284,51 @@ console.log('\nSync: two devices');
   server.rows.clear();
   await syncAll(a, b);
   check('the server\'s row disappears: the bets are uploaded again', [a.ids(), b.ids(), server.bets()], Array(3).fill(['x']));
+}
+
+console.log('\nSync: teams you follow');
+{
+  const lakers = 'team:nba:13';
+  const ravens = 'team:nfl:33';
+  const teams = (pins) => Object.keys(pins).filter((k) => k.startsWith('team:')).sort();
+  const everywhere = ({ server, a, b }) => [a.pins, b.pins, server.rows.get('code').payload.pins].map(teams);
+  const tap = (tab, key) => tab.change((t) => toggleTeam(t.pins, key));
+  {
+    const all = pair();
+    const { a, b } = all;
+    tap(a, lakers); await syncAll(a, b);
+    check('following a team reaches the other device', everywhere(all), Array(3).fill([lakers]));
+    a.online = false;
+    tap(a, ravens); tap(b, lakers); await syncAll(b, a);
+    a.online = true; await syncAll(a, b);
+    check('followed on one while offline, unfollowed on the other: both changes count', everywhere(all), Array(3).fill([ravens]));
+    await syncAll(b, a);
+    check('...and it stays that way', everywhere(all), Array(3).fill([ravens]));
+  }
+  {
+    // An older version saves the bets and pins it has, and nothing else. It takes
+    // its pins from the row, without any over 3 days old.
+    const all = pair();
+    const { server, a, b } = all;
+    const realNow = Date.now;
+    let late = 0;
+    Date.now = () => realNow() + late;
+    const older = { pins: {} };
+    const olderReads = () => { older.pins = freshPins(server.rows.get('code').payload.pins); };
+    const olderSaves = () => server.rows.set('code', {
+      id: 'code', payload: { bets: server.rows.get('code').payload.bets, pins: { ...older.pins } }, updated_at: new Date(Date.now()).toISOString(),
+    });
+    tap(a, lakers); a.change((t) => { t.pins['nba:1'] = Date.now(); }); await syncAll(a, b);
+    late = 4 * 86400000;
+    olderReads(); older.pins['nba:2'] = Date.now(); olderSaves();
+    await syncAll(a, b);
+    check('a device with an older version saves days later: you still follow the team', everywhere(all), Array(3).fill([lakers]));
+    check('...and its pin arrives, while the old pin is gone', Object.keys(b.pins).sort(), ['nba:2', lakers]);
+    tap(b, lakers); late += 1000; await syncAll(b, a);
+    olderReads(); late += 1000; olderSaves(); await syncAll(a, b);
+    check('...and it doesn\'t bring back a team you unfollowed', everywhere(all), Array(3).fill([]));
+    Date.now = realNow;
+  }
 }
 
 console.log('\nSync: offline and back');

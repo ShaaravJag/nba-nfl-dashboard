@@ -6,7 +6,7 @@ import {
 import { createSync, loadSaved, statusText } from './sync.js';
 import { markEdited } from './merge.js';
 import { IMPORT_PROMPT } from './import-prompt.js';
-import { scoreboardHtml, boxScoreHtml, otherGamesHtml, MARKET_COLUMNS } from './scores.js';
+import { scoreboardHtml, boxScoreHtml, freshPins, otherGamesHtml, MARKET_COLUMNS } from './scores.js';
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter, createHold } from './ui.js';
@@ -20,7 +20,6 @@ navigator.serviceWorker?.controller?.postMessage('loaded');
 
 const PREFS_KEY = 'bt.prefs.v1';
 const FX_KEY = 'bt.fantasyKey';   // unlocks /api/fantasy; per device, never synced
-const PIN_DAYS = 3;          // pinned games drop off after this, so finished ones don't pile up
 const BOOKS = ['FanDuel', 'DraftKings', 'BetMGM', 'Caesars', 'ESPN BET', 'Fanatics', 'Other'];
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -89,12 +88,6 @@ function newBoard(sport) {
 function persist({ push = true } = {}) {
   save(PREFS_KEY, state.prefs);
   if (push) sync.changed();
-}
-
-// { "nba:401909868": pinnedAt }, minus anything older than PIN_DAYS.
-function freshPins(pins) {
-  const cutoff = Date.now() - PIN_DAYS * 86400000;
-  return Object.fromEntries(Object.entries(pins || {}).filter(([, at]) => at > cutoff));
 }
 
 // ---------------------------------------------------------------- sync

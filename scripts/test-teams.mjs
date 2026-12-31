@@ -1,8 +1,8 @@
 // Proves the teams you follow come first, stay followed, and never disturb the
 // order of anything else. Nothing here uses the network.
-import { scoreboardHtml, otherGamesHtml } from '../public/scores.js';
+import { freshPins, scoreboardHtml, otherGamesHtml } from '../public/scores.js';
 import { gamesHtml } from '../public/home.js';
-import { TEAMS, teamKey } from '../public/teams.js';
+import { TEAMS, follows, teamKey, toggleTeam } from '../public/teams.js';
 
 let failures = 0;
 function check(label, actual, expected) {
@@ -80,6 +80,23 @@ function orders(games, pins = {}, legCounts = none) {
     game('mon', 'nfl', 'pre', '20', '3', '4', '28'),
   ];
   check('In an NFL week, your team comes first within its day', orders(games, follow('nfl:33')).nfl, ['thu', 'mySun', 'sun', 'mon']);
+}
+
+// ------------------------------------------------------------ staying followed
+{
+  const realNow = Date.now;
+  let now = NOW;
+  Date.now = () => now;
+  const pins = { 'nba:1': NOW };
+  toggleTeam(pins, teamKey('nba', '13'));
+  toggleTeam(pins, teamKey('nfl', '33'));
+  toggleTeam(pins, teamKey('nfl', '33'));
+  check('A tap follows a team, and a second tap unfollows it', [follows(pins, 'nba', '13'), follows(pins, 'nfl', '33'), Object.keys(pins)], [true, false, ['nba:1', 'team:nba:13']]);
+
+  const left = (days) => { now = NOW + days * 86400000; return Object.keys(freshPins(JSON.parse(JSON.stringify(pins)))); };
+  check('A pin still lasts 3 days', [left(2.9), left(3.1)], [['nba:1', 'team:nba:13'], ['team:nba:13']]);
+  check('... but a followed team stays: after a week, a season and ten years', [left(7), left(250), left(3650)], Array(3).fill(['team:nba:13']));
+  Date.now = realNow;
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
