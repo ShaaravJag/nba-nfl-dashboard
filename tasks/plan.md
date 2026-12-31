@@ -1,6 +1,6 @@
 # Implementation Plan: Favorite Teams
 
-Status: approved 2026-12-31
+Status: built 2026-12-31
 Source spec: [spec/SPEC-favorite-teams.md](../spec/SPEC-favorite-teams.md)
 Tasks: [todo.md](todo.md)
 

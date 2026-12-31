@@ -1,6 +1,6 @@
 # Spec: Favorite Teams — V1
 
-Status: approved 2026-12-31
+Status: implemented 2026-12-31
 Module: `favorite-teams` in [capability-map.md](capability-map.md)
 
 ## Objective
@@ -43,6 +43,8 @@ public/app.js             Handles the taps; adds "Your teams" to Settings
 public/styles.css         The heart, the Follow buttons and the team buttons
 public/index.html         The heart icon; teams.js in the list of files
 scripts/test-teams.mjs    New: this module's tests
+scripts/test-sync.mjs     Followed teams on two devices, and with an older version
+scripts/test-start.mjs    Checks that app.js can load, which no suite did before
 package.json, README.md   Add the suite; describe following teams
 ```
 
@@ -81,6 +83,8 @@ The order on Home, on Games and in the strip above a box score becomes:
 - **Settings** gets a "Your teams" panel at the top, with an NBA/NFL switch and a button for every
   team. Tap a team to follow it, and tap again to unfollow. Most phones show four teams per row, and
   those narrower than 375 pixels show three.
+- Settings always opens at the top, so your teams are the first thing you see. Before, it stayed as
+  far down as you had scrolled on the last screen.
 - The logos there are ESPN's smaller copies, from the same site as now. At the size the app uses
   elsewhere, the 30 NBA logos would take 1.7 MB; these take 0.15 MB.
 - **A box score** gets a Follow button for each team, which says "Following" once you do. They have a
@@ -141,33 +145,34 @@ week and this season's NFL weeks 16 to 18. All 62 teams appeared, with the same 
 Each is a test in `scripts/test-teams.mjs` unless marked otherwise. The two about other devices are in
 `scripts/test-sync.mjs`.
 
-- [ ] Pinned games come first, then followed teams' games, then the rest, on Home, on Games and in
+- [x] Pinned games come first, then followed teams' games, then the rest, on Home, on Games and in
       the strip above a box score.
-- [ ] Following no teams leaves the order exactly as it is now.
-- [ ] Following an NBA team never moves an NFL game, or the other way round.
-- [ ] A game between two followed teams appears once, with two hearts.
-- [ ] The list has 30 NBA and 32 NFL teams, with no id repeated within a sport.
-- [ ] A followed team is still followed after a week, while a pin still goes after 3 days.
-- [ ] Following and unfollowing reach a second device, and changes made offline aren't lost.
-- [ ] A device that saves the way older versions do doesn't erase a followed team.
-- [ ] A team that isn't in the list gets no Follow button.
-- [ ] By hand: follow in Settings and in a box score. The heart and the order are right when you go
+- [x] Following no teams leaves the order exactly as it is now.
+- [x] Following an NBA team never moves an NFL game, or the other way round.
+- [x] A game between two followed teams appears once, with two hearts.
+- [x] The list has 30 NBA and 32 NFL teams, with no id repeated within a sport.
+- [x] A followed team is still followed after a week, while a pin still goes after 3 days.
+- [x] Following and unfollowing reach a second device, and changes made offline aren't lost.
+- [x] A device that saves the way older versions do doesn't erase a followed team.
+- [x] A team that isn't in the list gets no Follow button.
+- [x] By hand: follow in Settings and in a box score. The heart and the order are right when you go
       back to Home, and still there after closing and reopening the app.
-- [ ] By hand: Home's line opens Settings, and goes once you follow a team.
-- [ ] By hand: at 320, 375 and 390 pixels wide, no team name in Settings is cut off, including
+- [x] By hand: Home's line opens Settings, and goes once you follow a team.
+- [x] By hand: at 320, 375 and 390 pixels wide, no team name in Settings is cut off, including
       "Timberwolves", and "Following" fits in the box score's header.
-- [ ] By hand: the buttons work with a keyboard, and say whether you follow the team to a screen
+- [x] By hand: the buttons work with a keyboard, and say whether you follow the team to a screen
       reader.
-- [ ] By hand: following a team in Settings doesn't clear a fantasy key being typed there.
-- [ ] By hand: Home, Live, Games, Fantasy, box scores, Add bet and History otherwise look and work
+- [x] By hand: following a team in Settings doesn't clear a fantasy key being typed there.
+- [x] By hand: Home, Live, Games, Fantasy, box scores, Add bet and History otherwise look and work
       as before.
-- [ ] Every existing suite still passes.
+- [x] Every existing suite still passes.
 
 ### Known limits
 
 - A device that hasn't been opened since before `safe-sync` can still overwrite followed teams while
   its copy is out of date, just as it can bets. Opening the app there twice fixes that.
 - If a team moves or changes its name, the list needs a small update.
+- With no connection you can still follow teams, but their logos may be missing in Settings.
 - Not tested in Safari until it's on your phone.
 
 ## Out of Scope (Deferred)

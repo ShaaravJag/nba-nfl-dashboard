@@ -68,6 +68,8 @@ function orders(games, pins = {}, legCounts = none) {
   check('A game between two of your teams is there once', orders(games, follow('nba:5', 'nba:2')).nba.filter((id) => id === 'mySoon').length, 1);
   check('A game you bet on still comes first among the live ones that aren\'t your teams\'',
     orders([...games, game('bet', 'nba', 'in', '22')], follow('nba:9'), new Map([['bet', 1]])).nba.slice(0, 3), ['myLive', 'bet', 'live']);
+  const bets = new Map([['myFinal', 1]]);
+  check('... but once it\'s over it goes with the other finals, by start time', [orders(games, pin, bets).nba, orders([...games, game('mine2', 'nba', 'post', '18', '13')], follow('nba:13'), bets).nba.slice(0, 2)], [before, ['mine2', 'myFinal']]);
 }
 {
   // Both sports use the numbers 1 to 30.

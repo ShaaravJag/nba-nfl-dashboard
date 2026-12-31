@@ -100,11 +100,11 @@ isn't listed each time.
   - Files: `public/home.js`, `public/styles.css`, `scripts/test-teams.mjs`
   - Size: S
 
-- [ ] **Task 7: Docs and final checks**
+- [x] **Task 7: Docs and final checks**
   - Acceptance:
-    - [ ] The README covers following teams and the new suite
-    - [ ] Every success criterion in the spec is checked off, and its status is `implemented`
-    - [ ] The known limits say what couldn't be tested
+    - [x] The README covers following teams and the new suite
+    - [x] Every success criterion in the spec is checked off, and its status is `implemented`
+    - [x] The known limits say what couldn't be tested
   - Verify: every suite passes; break each rule on purpose and confirm a test catches it; repeat the
     by-hand checks on the final code, and compare the other screens with the live version
   - Depends on: 5, 6
@@ -113,7 +113,7 @@ isn't listed each time.
 
 ### Checkpoint B: ready to ship
 
-- [ ] Review the full diff
+- [x] Review the full diff
 - [ ] Ask before pushing to `main`, which deploys
 - [ ] After deploying, compare the live files with the tested ones, without opening the app
 - [ ] On your iPhone: open the app twice, follow a team, and check the order on Home. Then turn on
