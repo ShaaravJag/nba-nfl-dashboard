@@ -43,3 +43,10 @@ export function toggleTeam(pins, key) {
 
 /** Is one of your teams playing in this game? */
 export const isYours = (pins, g) => [g.away, g.home].some((s) => follows(pins, g.sport, s?.id));
+
+// ESPN's own small copy: the full-size logos of one sport come to 1.7 MB.
+const smallLogo = (sport, abbr) => `https://a.espncdn.com/combiner/i?img=/i/teamlogos/${sport}/500/${abbr.toLowerCase()}.png&amp;w=84&amp;h=84`;
+
+/** A button per team, for Settings. aria-pressed says whether you follow it, to the styles as well. */
+export const teamButtonsHtml = (pins, sport) => TEAMS[sport].map(([id, abbr, name]) =>
+  `<button data-follow="${teamKey(sport, id)}" aria-pressed="${follows(pins, sport, id)}"><img src="${smallLogo(sport, abbr)}" alt="">${name}</button>`).join('');

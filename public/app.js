@@ -10,6 +10,7 @@ import { scoreboardHtml, boxScoreHtml, freshPins, otherGamesHtml, MARKET_COLUMNS
 import { feedHtml, latestPlayHtml, legMarkers } from './feed.js';
 import { fantasyHtml } from './fantasy.js';
 import { icon, snapshot, animate, enter, createHold } from './ui.js';
+import { teamButtonsHtml, toggleTeam } from './teams.js';
 import { SPORTS, betsHtml, gamesHtml, nextTry, onHome } from './home.js';
 import { createRequests, createLoop, labelFor, isOld, refreshMessage, thing } from './fresh.js';
 import { createSaved, isCurrent, makingRoom } from './saved.js';
@@ -45,6 +46,7 @@ const state = {
   slate: null,        // today's games and players, for the Add tab
   slateStatus: '',    // 'loading' or 'failed' while the list isn't the latest
   tab: 'home',
+  teamSport: 'nba',   // the teams shown in Settings
   legStatus: {},      // legId -> status when last looked at; see betNews
   flashAt: {},        // legId -> when its card started flashing
   draft: newDraft(prefs.book),
@@ -102,6 +104,7 @@ const sync = createSync({
     state.bets = bets;
     state.pins = freshPins(pins);
     if (SHOWS_BETS.includes(state.tab)) render();
+    if (state.tab === 'settings') showFollowed();
     betLoop.start();
     toast('Synced from your other device', { routine: true });
   },
@@ -1154,9 +1157,29 @@ function updateSettings() {
   $('#bet-count').textContent = betCountText();
 }
 
+/** Changes the buttons and nothing else, so what you're typing stays, and so does your place on a keyboard. */
+function showFollowed() {
+  for (const b of document.querySelectorAll('#teams [data-follow]')) b.setAttribute('aria-pressed', !!state.pins[b.dataset.follow]);
+}
+
+function showTeams() {
+  for (const b of document.querySelectorAll('[data-teams]')) {
+    const on = b.dataset.teams === state.teamSport;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  }
+  $('#teams').innerHTML = teamButtonsHtml(state.pins, state.teamSport);
+}
+
 function renderSettings() {
   const info = sync.info();
   $('#view').innerHTML = `
+    <div class="panel">
+      <h3>Your teams</h3>
+      <div class="note">Their games come first on Home and Games. Tap a team to follow it, and tap again to unfollow.</div>
+      <div class="seg" style="margin-top:10px">${SPORTS.map((s) => `<button data-teams="${s}">${s.toUpperCase()}</button>`).join('')}</div>
+      <div class="teams" id="teams"></div>
+    </div>
     <div class="panel">
       <h3>Sync across devices</h3>
       ${info.configured ? `
@@ -1192,6 +1215,7 @@ function renderSettings() {
         <button class="btn danger sm" id="btn-clear">Clear all</button>
       </div>
     </div>`;
+  showTeams();
 }
 
 // ---------------------------------------------------------------- import
@@ -1441,6 +1465,17 @@ document.addEventListener('click', async (ev) => {
     if (state.pins[key]) delete state.pins[key]; else state.pins[key] = Date.now();
     persist();
     render();
+    return;
+  }
+  if (t.dataset.follow) {
+    toggleTeam(state.pins, t.dataset.follow);
+    persist();
+    showFollowed();
+    return;
+  }
+  if (t.dataset.teams) {
+    state.teamSport = t.dataset.teams;
+    showTeams();
     return;
   }
   if (t.dataset.openGame) {

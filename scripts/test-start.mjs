@@ -181,6 +181,11 @@ for (const [what, trouble] of [['fails', 'fail'], ['is missing', 404], ['is stil
   check('Every script in public/ is on the list', scripts.filter((f) => !SOURCE.includes(`'/${f}': '`)), []);
   check('So are the page, its styles and the manifest', ['/', '/styles.css', '/manifest.json'].filter((p) => !SOURCE.includes(`'${p}': '`)), []);
 
+  // Node has no page, so running app.js fails there. A clash of names or a missing
+  // import fails sooner, as a SyntaxError, and in a browser leaves a blank screen.
+  const problem = await import('../public/app.js').catch((err) => err);
+  check('app.js can be read, and finds everything it imports', problem instanceof SyntaxError ? problem.message : 'fine', 'fine');
+
   const page = String(files['/']);
   const upFront = [...page.matchAll(/<link rel="modulepreload" href="\/([^"]+)"/g)].map((m) => m[1]);
   check('The page lists every script up front, so a first visit fetches them together', upFront.sort(), scripts.sort());

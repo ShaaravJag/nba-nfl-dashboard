@@ -41,15 +41,15 @@ isn't listed each time.
     `scripts/test-sync.mjs`
   - Size: S
 
-- [ ] **Task 3: Choose teams in Settings**
+- [x] **Task 3: Choose teams in Settings**
   - Acceptance:
-    - [ ] "Your teams" is at the top of Settings, with an NBA/NFL switch that doesn't affect Games
-    - [ ] A tap follows or unfollows, and the order on Home and Games changes with it. It's still
+    - [x] "Your teams" is at the top of Settings, with an NBA/NFL switch that doesn't affect Games
+    - [x] A tap follows or unfollows, and the order on Home and Games changes with it. It's still
           there after closing and reopening the app
-    - [ ] A fantasy key being typed stays, and so does your place on a keyboard. Each button tells a
+    - [x] A fantasy key being typed stays, and so does your place on a keyboard. Each button tells a
           screen reader its team and whether you follow it
-    - [ ] A change from another device shows while Settings is open
-    - [ ] No team name is cut off from 320 to 1440 pixels wide, and the logos are the small copies
+    - [x] A change from another device shows while Settings is open
+    - [x] No team name is cut off from 320 to 1440 pixels wide, and the logos are the small copies
   - Verify: `node scripts/test-teams.mjs`; by hand at those widths, with a mouse, a finger and a
     keyboard
   - Depends on: 2

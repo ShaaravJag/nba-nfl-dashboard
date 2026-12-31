@@ -13,6 +13,7 @@
   --red: #ff4d5e;
   --red-soft: rgba(255, 77, 94, .14);
   --amber: #ffb020;
+  --pink: #ff6b8b;   /* teams you follow */
   --amber-soft: rgba(255, 176, 32, .13);
   /* One accent: the blue that marks what's yours, what's selected, what to tap. */
   --accent: #3b82f6;
@@ -266,6 +267,16 @@ main#view.wrap { max-width: none; margin: 0; padding-inline: max(14px, calc((100
 /* ---------- forms ---------- */
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin: 12px 0; }
 .panel h3 { margin: 0 0 8px; font-size: 15px; letter-spacing: -.01em; color: var(--text); font-weight: 700; }
+
+/* Choosing teams, in Settings. 72px is the narrowest that fits "Timberwolves". */
+.teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin-top: 8px; }
+.teams button {
+  display: grid; justify-items: center; align-content: start; gap: 3px; min-height: 60px; padding: 8px 1px 6px;
+  background: var(--card-2); border: 1px solid transparent; border-radius: 12px;
+  font-size: 10px; font-weight: 600; line-height: 1.15; letter-spacing: -.01em; color: var(--muted);
+}
+.teams img { width: 28px; height: 28px; object-fit: contain; }
+.teams [aria-pressed="true"] { border-color: var(--pink); color: var(--text); }
 label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
 input, select, textarea {
   width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 9px;
@@ -282,8 +293,8 @@ textarea { min-height: 120px; resize: vertical; font-family: ui-monospace, SFMon
 .btn:active { filter: brightness(.9); }
 .btn:disabled { opacity: .6; }
 /* Everything tappable gives a little under your thumb. */
-.btn, .chip, .seg button, .day, .gtile, .gs-chip, .fx-chip, .result, .tab, .icon-btn, .back-btn, .fd-strip { transition: transform .12s var(--ease), background-color .15s, color .15s, border-color .15s; }
-.btn:active, .chip:active, .seg button:active, .day:active, .gtile:active, .gs-chip:active, .fx-chip:active, .icon-btn:active, .fd-strip:active { transform: scale(.97); }
+.btn, .chip, .seg button, .teams button, .day, .gtile, .gs-chip, .fx-chip, .result, .tab, .icon-btn, .back-btn, .fd-strip { transition: transform .12s var(--ease), background-color .15s, color .15s, border-color .15s; }
+.btn:active, .chip:active, .seg button:active, .teams button:active, .day:active, .gtile:active, .gs-chip:active, .fx-chip:active, .icon-btn:active, .fd-strip:active { transform: scale(.97); }
 .tab:active .i { transform: scale(.88); }
 .btn.ghost { background: var(--card-2); color: var(--text); }
 .btn.danger { background: var(--red-soft); color: var(--red); }

@@ -2,7 +2,7 @@
 // order of anything else. Nothing here uses the network.
 import { freshPins, scoreboardHtml, otherGamesHtml } from '../public/scores.js';
 import { gamesHtml } from '../public/home.js';
-import { TEAMS, follows, teamKey, toggleTeam } from '../public/teams.js';
+import { TEAMS, follows, teamKey, teamButtonsHtml, toggleTeam } from '../public/teams.js';
 
 let failures = 0;
 function check(label, actual, expected) {
@@ -97,6 +97,19 @@ function orders(games, pins = {}, legCounts = none) {
   check('A pin still lasts 3 days', [left(2.9), left(3.1)], [['nba:1', 'team:nba:13'], ['team:nba:13']]);
   check('... but a followed team stays: after a week, a season and ten years', [left(7), left(250), left(3650)], Array(3).fill(['team:nba:13']));
   Date.now = realNow;
+}
+
+// ------------------------------------------------------------ choosing teams
+{
+  const buttons = (html) => [...html.matchAll(/<button[^>]*data-follow="([^"]+)" aria-pressed="(\w+)"[^>]*>(.*?)<\/button>/gs)]
+    .map(([, key, on, inside]) => ({ key, on, logo: inside.match(/src="([^"]+)"/)[1].replaceAll('&amp;', '&'), name: inside.replace(/<[^>]*>/g, '').trim() }));
+  const nba = buttons(teamButtonsHtml(follow('nba:13', 'nfl:5'), 'nba'));
+  check('Settings has a button for every NBA team, by name', nba.map((b) => b.name), TEAMS.nba.map((t) => t[2]));
+  check('... and only the ones you follow are switched on', nba.filter((b) => b.on === 'true').map((b) => b.name), ['Lakers']);
+  check('A button follows the team it names', nba.find((b) => b.name === 'Lakers').key, teamKey('nba', '13'));
+  const nfl = buttons(teamButtonsHtml(follow('nba:13', 'nfl:5'), 'nfl'));
+  check('The same for the NFL, where 5 is the Browns and not the Cavaliers', [nfl.length, nfl.filter((b) => b.on === 'true').map((b) => b.name)], [32, ['Browns']]);
+  check('Logos are the small copies', [...nba, ...nfl].filter((b) => !/^https:\/\/a\.espncdn\.com\/combiner\/i\?img=\/i\/teamlogos\/n(ba|fl)\/500\/[a-z]+\.png&w=84&h=84$/.test(b.logo)), []);
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
