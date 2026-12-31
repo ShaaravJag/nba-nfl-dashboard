@@ -3,7 +3,7 @@
 // markets.js has for settlement.
 
 import { icon } from './ui.js';
-import { isYours } from './teams.js';
+import { follows, isYours } from './teams.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -84,11 +84,15 @@ export function sortGames(games, { pins = {}, legCounts = new Map() } = {}) {
     || String(a.start).localeCompare(String(b.start)) || String(a.id).localeCompare(String(b.id)));
 }
 
+const HEART = `<span class="gt-fav" role="img" aria-label="Following">${icon('heart', 'solid')}</span>`;
+
 // The clock sits alone in the top-right corner, beside the first score, so
 // both team names get the tile's full width (a status column down the side
 // cut "Timberwolves" to "Timber…" on a phone). Network, odds and your legs go
 // in a footer.
-function tileHtml(g, legs, pinned, tagged) {
+function tileHtml(g, { legCounts, pins, tagged }) {
+  const legs = legCounts.get(g.id);
+  const pinned = !!pins[pinKey(g)];
   const pre = g.state === 'pre';
   const final = g.state === 'post';
   const side = (s) => {
@@ -96,7 +100,7 @@ function tileHtml(g, legs, pinned, tagged) {
     const num = pre ? `<span class="gt-rec">${esc(s.record)}</span>` : `<span class="gt-score" data-k="gt:${esc(g.id)}:${esc(s.id)}">${s.score}</span>`;
     const logo = s.logo ? `<img src="${esc(s.logo)}" alt="" loading="lazy">` : '<span class="gt-logo"></span>';
     return `<div class="gt-side${final && !s.winner ? ' lose' : ''}">${logo}
-      <div class="gt-num">${num}${ball}<div class="gt-name">${esc(s.short || s.abbr)}</div></div></div>`;
+      <div class="gt-num">${num}${ball}<div class="gt-name">${follows(pins, g.sport, s.id) ? HEART : ''}${esc(s.short || s.abbr)}</div></div></div>`;
   };
   const foot = [];
   if (tagged) foot.push(`<span class="gt-tag">${esc(g.sport.toUpperCase())}</span>`);
@@ -116,7 +120,7 @@ function tileHtml(g, legs, pinned, tagged) {
 
 /** The tiles, in order. ctx.tagged names each game's sport, for a grid that mixes them. */
 export const gridHtml = (games, ctx) => `<div class="games-grid">${sortGames(games, ctx)
-  .map((g) => tileHtml(g, ctx.legCounts.get(g.id), !!ctx.pins[pinKey(g)], ctx.tagged)).join('')}</div>`;
+  .map((g) => tileHtml(g, ctx)).join('')}</div>`;
 
 // Seven days around the server's sports day (Eastern, rolling over at 6am), not
 // the phone's clock, so the strip and the slate always agree.

@@ -1,5 +1,6 @@
 // Proves the teams you follow come first, stay followed, and never disturb the
 // order of anything else. Nothing here uses the network.
+import { readFile } from 'node:fs/promises';
 import { freshPins, scoreboardHtml, otherGamesHtml } from '../public/scores.js';
 import { gamesHtml } from '../public/home.js';
 import { TEAMS, follows, teamKey, teamButtonsHtml, toggleTeam } from '../public/teams.js';
@@ -110,6 +111,21 @@ function orders(games, pins = {}, legCounts = none) {
   const nfl = buttons(teamButtonsHtml(follow('nba:13', 'nfl:5'), 'nfl'));
   check('The same for the NFL, where 5 is the Browns and not the Cavaliers', [nfl.length, nfl.filter((b) => b.on === 'true').map((b) => b.name)], [32, ['Browns']]);
   check('Logos are the small copies', [...nba, ...nfl].filter((b) => !/^https:\/\/a\.espncdn\.com\/combiner\/i\?img=\/i\/teamlogos\/n(ba|fl)\/500\/[a-z]+\.png&w=84&h=84$/.test(b.logo)), []);
+}
+
+// --------------------------------------------------------------- the heart
+{
+  const games = [game('a', 'nba', 'in', '20', '13', '9'), game('b', 'nba', 'post', '18', '13', '2'), game('c', 'nfl', 'in', '19', '13', '33')];
+  // Each name on a tile, with a + if there's a heart beside it.
+  const names = (html) => [...html.matchAll(/<div class="gt-name">(.*?)<\/div>/gs)]
+    .map(([, s]) => s.replace(/<span class="gt-fav" role="img" aria-label="Following"><svg[^>]*><use href="#i-heart"\/><\/svg><\/span>/, '+').replace(/<[^>]*>/g, ''));
+  const board = (sport) => ({ data: { sport, today: '20261227', games: games.filter((g) => g.sport === sport) }, at: NOW, saved: false, error: null });
+  const home = (pins) => gamesHtml({ nba: board('nba'), nfl: board('nfl') }, { legCounts: none, pins, now: NOW });
+  check('On Home, a heart sits beside each team you follow, and both if you follow both', names(home(follow('nba:13', 'nba:9', 'nfl:33'))), ['13', '+33', '+13', '+9', '+13', '2']);
+  check('... and on Games', names(scoreboardHtml({ sport: 'nba', ...board('nba') }, { legCounts: none, pins: follow('nba:13') })), ['+13', '9', '+13', '2']);
+  check('Pinning adds no heart, and following fills no star', [names(home({ 'nba:a': 1 })).join('').includes('+'), /gt-pin on/.test(home(follow('nba:13')))], [false, false]);
+  const page = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  check('The page has a heart to draw', page.includes('<symbol id="i-heart"'), true);
 }
 
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);

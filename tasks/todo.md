@@ -58,19 +58,19 @@ isn't listed each time.
 
 ### Checkpoint A: following works
 
-- [ ] Every suite passes
-- [ ] By hand: two copies share a pretend server. Follow on one, unfollow on the other, and do both
+- [x] Every suite passes
+- [x] By hand: two copies share a pretend server. Follow on one, unfollow on the other, and do both
       while offline
-- [ ] By hand: a third copy with the live version joins in, pins a game and saves. Your teams stay
+- [x] By hand: a third copy with the live version joins in, pins a game and saves. Your teams stay
 
 ## Phase 2: Everywhere else
 
-- [ ] **Task 4: The heart**
+- [x] **Task 4: The heart**
   - Acceptance:
-    - [ ] A small heart sits beside the name of each followed team on Home and Games, and two when
+    - [x] A small heart sits beside the name of each followed team on Home and Games, and two when
           you follow both teams. A screen reader hears that you follow the team
-    - [ ] Names that fit today still fit beside a heart, on a phone and with five tiles per row
-    - [ ] The star still only means pinned
+    - [x] Names that fit today still fit beside a heart, on a phone and with five tiles per row
+    - [x] The star still only means pinned
   - Verify: `node scripts/test-teams.mjs`; by hand on Home and Games
   - Depends on: 3
   - Files: `public/scores.js`, `public/index.html`, `public/styles.css`, `scripts/test-teams.mjs`
