@@ -1347,6 +1347,7 @@ function go(tab) {
   history.replaceState(null, '', `#${tab}`);
   render();
   restoreHome(wasBox);
+  if (tab === 'settings') $('#view').scrollTop = 0;   // your teams are at the top
   enter($('#view'));
   startView();
 }

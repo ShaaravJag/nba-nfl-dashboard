@@ -140,5 +140,23 @@ function orders(games, pins = {}, legCounts = none) {
   check('All-Star sides, which aren\'t in the list, get no button', buttons(box('in', '132374', '132375')), []);
 }
 
+// ---------------------------------------------------------- the line on Home
+{
+  const board = (sport, games, over = {}) => ({ data: { sport, today: '20261227', games }, at: NOW, saved: false, error: null, ...over });
+  const nba = board('nba', [game('a', 'nba', 'in', '20', '13', '9')]);
+  const failed = board('nba', [], { data: null, error: 'no' });
+  const shows = (boards, pins = {}) => {
+    const html = gamesHtml(boards, { legCounts: none, pins, now: NOW });
+    const line = html.match(/<button[^>]*data-goto="settings"[^>]*>([^<]*)</);
+    return line ? [line[1], html.indexOf(line[0]) > html.lastIndexOf('gtile')] : 'no line';
+  };
+  const line = 'Follow your teams to see their games first';
+  check('While you follow no teams, Home says how, below the games, and it opens Settings', shows({ nba, nfl: board('nfl', []) }), [line, true]);
+  check('A pinned game doesn\'t count as following', shows({ nba, nfl: board('nfl', []) }, { 'nba:a': 1 }), [line, true]);
+  check('Once you follow a team it\'s gone, even if that team isn\'t playing', shows({ nba, nfl: board('nfl', []) }, follow('nfl:33')), 'no line');
+  check('It never shows without games above it: none today, loading, or failed',
+    [{ nba: board('nba', []), nfl: board('nfl', []) }, { nba: { ...failed, error: null }, nfl: { ...failed, error: null } }, { nba: failed, nfl: failed }, { nba: failed, nfl: board('nfl', []) }].map((b) => shows(b)), Array(4).fill('no line'));
+}
+
 console.log(`\n${failures === 0 ? 'All checks passed.' : `${failures} FAILED`}\n`);
 process.exit(failures === 0 ? 0 : 1);

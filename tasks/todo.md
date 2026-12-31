@@ -90,11 +90,11 @@ isn't listed each time.
     `scripts/test-teams.mjs`
   - Size: M
 
-- [ ] **Task 6: The line on Home**
+- [x] **Task 6: The line on Home**
   - Acceptance:
-    - [ ] While you follow no teams, "Follow your teams to see their games first" shows below the
+    - [x] While you follow no teams, "Follow your teams to see their games first" shows below the
           games and opens Settings
-    - [ ] It's gone once you follow a team, and never shows without games above it
+    - [x] It's gone once you follow a team, and never shows without games above it
   - Verify: `node scripts/test-teams.mjs`; by hand on Home
   - Depends on: 3
   - Files: `public/home.js`, `public/styles.css`, `scripts/test-teams.mjs`

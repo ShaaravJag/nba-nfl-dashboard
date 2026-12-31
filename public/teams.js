@@ -35,6 +35,7 @@ export const TEAMS = {
 /** Both sports number their teams from 1, so the sport is part of the key. */
 export const teamKey = (sport, id) => `team:${sport}:${id}`;
 export const follows = (pins, sport, id) => !!pins[teamKey(sport, id)];
+export const followsAny = (pins) => Object.keys(pins).some((key) => key.startsWith('team:'));
 
 // Pins drop off after a few days, on every version of the app. The last date
 // there is never gets that old.

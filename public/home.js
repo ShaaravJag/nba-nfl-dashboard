@@ -5,6 +5,7 @@
 import { sportsDay } from './saved.js';
 import { isOld, thing } from './fresh.js';
 import { esc, gridHtml, skeletonGrid, unscheduled } from './scores.js';
+import { followsAny } from './teams.js';
 import { betName, evaluateLeg, lastName, legName, sweatLine } from './markets.js';
 
 export const SPORTS = ['nba', 'nfl'];
@@ -107,5 +108,6 @@ export function gamesHtml(all, { legCounts, pins, now = Date.now() }) {
     ...(games.length ? loading.map((s) => note(`Loading ${s.toUpperCase()} games…`)) : []),
     games.length ? gridHtml(games, { legCounts, pins, tagged: true }) : loading.length ? skeletonGrid() : '',
     ...none.map((s) => note(`No ${s.toUpperCase()} games today.${s === 'nfl' && next ? ` Next: ${next}.` : ''}`)),
+    games.length && !followsAny(pins) ? '<button class="home-follow" data-goto="settings">Follow your teams to see their games first</button>' : '',
   ].join('');
 }
